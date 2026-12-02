@@ -83,6 +83,54 @@ A bounded bring-up can end as `LAUNCH_TIMEOUT_PRESENTING`: inspect its report;
 that result is neither a build failure nor proof of gameplay. Original-narration
 comparison is available through the developer `--narration-timing original` option.
 
+## Credits and acknowledgements
+
+This project builds on the work of other developers and preservation projects.
+The Undead Knights integration and patches depend on that foundation.
+
+- **[Jstar269](https://github.com/Jstar269), creator and maintainer of
+  [Nakagawa Recomp](https://github.com/Jstar269/Nakagawa-Recomp), and its
+  contributors** — provide the static recompilation framework, PSP runtime,
+  renderer, analysis/build pipeline and supporting tools used by this project.
+- **[sal063 and the PSP Recompilation Project contributors](https://github.com/sal063/PSP-recompilation-project)**
+  — created the toolkit from which Nakagawa originated, including substantial
+  recompiler, runtime and renderer foundations.
+- **[PPSSPP](https://github.com/hrydgard/ppsspp), Henrik Rydgard and contributors**
+  — provide important upstream PSP subsystem lineage within Nakagawa. PPSSPP was
+  also our independent gameplay reference, and its texture decoder was consulted
+  when correcting DXT colour order.
+- **[John-K/pspdecrypt](https://github.com/John-K/pspdecrypt), John Kelley and
+  contributors, and Draan's KIRK-ENGINE** — underpin Nakagawa's local game
+  decryption support, alongside its credited PPSSPP-derived components.
+- **[FFmpeg](https://ffmpeg.org/) developers and
+  [minimp3](https://github.com/lieff/minimp3) contributors** — supply audio/video
+  decoding components incorporated into Nakagawa.
+- **[JPCSP](https://github.com/jpcsp/jpcsp), [uOFW](https://github.com/uofw/uofw)
+  and [PSPDEV/PSPSDK](https://github.com/pspdev/pspsdk) contributors** — provide
+  credited PSP implementation references, interfaces and fixtures used upstream.
+- **[SDL and SDL_ttf](https://www.libsdl.org/) contributors and the
+  [Khronos Vulkan](https://www.vulkan.org/) ecosystem** — provide the window,
+  input, audio, text and graphics infrastructure used by the Windows runtime.
+  Their supporting font, shaping and compression libraries retain their notices.
+- **[Python Software Foundation](https://www.python.org/psf/),
+  [MSYS2](https://www.msys2.org/), [GCC](https://gcc.gnu.org/) and
+  [GNU Make](https://www.gnu.org/software/make/) contributors** — provide the
+  Python bootstrap and Windows build tools used to prepare and compile the game.
+- **[Clay](https://github.com/nicbarker/clay), Nic Barker, and the font, UI,
+  image-processing and other library authors credited by Nakagawa** — supply
+  additional components carried by the framework. Credit also belongs to the
+  [Redump](https://redump.info/) contributors for the disc-identification data
+  used by its inspection tools.
+
+For the complete inherited attribution list, optional components, authors and
+per-component terms, see Nakagawa's
+[credits](https://github.com/Jstar269/Nakagawa-Recomp/blob/94b7a92005177c78207f43b839ea65a891b9670c/CREDITS.md)
+and [notices](https://github.com/Jstar269/Nakagawa-Recomp/blob/94b7a92005177c78207f43b839ea65a891b9670c/NOTICE.md)
+at our pinned revision, plus this project's [dependency notice](NOTICE.md).
+Those upstream notices are preserved with the dependency and generated package.
+Undead Knights itself belongs to its original developers, publishers and other
+rights holders; this community project does not claim their work as its own.
+
 ## Contributing and project policies
 
 See [CONTRIBUTING](CONTRIBUTING.md), [Code of Conduct](CODE_OF_CONDUCT.md),
