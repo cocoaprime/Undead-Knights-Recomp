@@ -20,14 +20,18 @@ the pinned Python embed ZIP and public compatibility fingerprints from
 packages the development framework tree, generated game, ISO, local captures or
 saves. `build/installer/bundle-audit.json` lists every payload member and SHA-256.
 The final setup SHA is recorded in that audit and `SHA256SUMS`. Installer metadata
-`0.1.0` identifies updater compatibility and the initial experimental release.
+`0.1.2` identifies the current unreleased candidate; published 0.1.0/0.1.1
+assets remain unchanged.
 
 Setup validates the ISO in the UI, then the Python worker repeats full identity
 verification. The worker extracts the pinned framework, applies the reviewed
 runtime patches, acquires verified tools, analyzes/translates/compiles locally,
 prepares the narration correction and verifies a relocated stage using its own
-interpreter. Compiler processes wait for a native job-object gate; Cancel kills
-only setup's worker descendants. Existing applications are never killed to update.
+interpreter. Cancellation uses an owned request file, checked during downloads and between
+build stages. An active compilation finishes before cancellation returns; setup
+waits for its worker before cleaning staging. No process-tree termination or
+direct native interop is used. Forced closure can leave a worker finishing; the
+existing install/game locks prevent conflicting writers. Retry after it exits.
 Application and data roots must be separate, with no path links/junctions.
 
 A transaction journal in the user-state folder records stage/previous ownership.
@@ -36,18 +40,24 @@ previous game. Retry restores/cleans interrupted transactions. Only manifest-own
 files are deleted, and unknown files are retained. Temporary `.previous` directories
 are recovery intermediates rather than source snapshots/versioned copies. Failed
 preparation does not rewrite an existing game. No save-schema migration is added.
-Default uninstall preserves user state and original media; a temporary remover
-avoids locking the installed launcher/Python. Portable mode and automatic user-data
+Removal is initiated from setup after closing the installed game and launcher.
+Setup uses its own extracted worker, so no copied launcher/remover executable,
+registry registration or WScript shortcut automation is needed. User state and
+original media are preserved. Portable mode and automatic user-data
 deletion are not offered. Mutable data can be large: source-build work and verified
 download caches are separate from the final application.
 
-The user chooses the GitHub update policy. Checks are opt-in and use the fixed
-repository's public release feed. The experimental channel includes published GitHub prereleases with numeric
-three-part versions. Only newer versions and the
-exact setup asset name/URL are accepted. GitHub's asset SHA-256 digest and size are
-mandatory; partial, oversized, foreign or mismatched downloads are refused.
-Installing requires user approval. Setup rebuilds locally before replacing the
-working game, and preserves settings/saves. Offline play uses verified extracted assets and the installed package, with no successful network/update check required.
+Update checks use the fixed repository's public feed only on explicit setup
+request or opt-in launcher startup. The parser validates the release metadata
+including its expected setup URL, size and digest. New releases offer to open the
+GitHub release page in the default browser. No update executable is downloaded or
+launched by this application. The user downloads/runs setup and rebuilds locally.
+Offline play uses verified extracted assets without a network check.
+
+The UI uses a dark sidebar, separate file-selection/action/status areas, keyboard
+accessible native controls and expandable technical details. `--preview` renders
+a local UI image without starting installation or network requests. It is a
+layout check, not an interactive or high-DPI acceptance test.
 
 Release preparation (publication needs explicit authorization): update
 `channel.json` in place, build/test setup, review notices and payload, then publish

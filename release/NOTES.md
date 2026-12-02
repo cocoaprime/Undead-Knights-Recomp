@@ -1,31 +1,42 @@
-# Undead Knights 0.1.1 - experimental Windows setup
+# Undead Knights 0.1.2 - experimental Windows setup
 
-This update installs game assets locally, so the original ISO is **no longer
-required to play after installation**. Download **UndeadKnightsSetup.exe** and
-rerun setup over your existing installation, selecting your original supported
-Undead Knights (USA), ULUS10453 revision1.04 ISO. Your saves/settings are preserved.
+Candidate only; publication and Latest verification are pending release gates.
 
-Setup extracts 1,183 game-data files (about353 MiB), records their sizes/SHA-256,
-and verifies them before installation and launch. Installed Play uses these local
-assets. Missing or damaged files require repair through setup. The ISO is read
-in place and is still needed for reinstalling or future recompilation updates;
-keep it somewhere safe. No ISO, extracted assets or generated game code is included
-in the downloads or Git repository.
+This update simplifies setup to ordinary user-level preparation and installation.
+It removes direct native process interop, registry/shortcut scripting and the
+copied-executable remover. Cancel waits for the active compilation stage to finish.
+The refreshed dark setup/launcher UI has clear actions and expandable details.
+Updates offer the fixed GitHub release page in your browser; the app does not
+download or launch an update executable. Automatic launcher checks remain opt-in.
 
-Includes all previous colour, GPU-performance, narrated-text timing and pause-menu
-fixes, plus explicit credits to Nakagawa's creator Jstar269 and upstream projects.
-Gameplay/audio clocks are unchanged. Setup/launcher offer newer verified releases;
-automatic launcher checks remain opt-in and update installation requires approval.
+Download **UndeadKnightsSetup.exe**, select your own exact supported **Undead Knights
+(USA), ULUS10453 revision 1.04 ISO**, and choose your destination. Setup reads the
+ISO in place, obtains hash-verified build tools and recompiles locally. Installed
+Play uses verified extracted assets without needing the ISO. Keep the ISO for
+reinstallation/recompilation updates. No game code/assets or ISO is distributed.
+Close the game and launcher before updating or removing it through setup.
+Saves/settings and original media are preserved; old releases' registry entries
+and shortcuts are not altered by this setup.
 
-Requires Windows x64, Vulkan-capable graphics and .NET Framework4.8+. Setup downloads
-about102 MB of verified build tools; allow8 GiB free. Assets: setup, corresponding
-project-source ZIP, SHA256SUMS, bundle audit and release manifest.
+Requires Windows x64, Vulkan-capable graphics and .NET Framework 4.8+. Setup
+downloads about 102 MB of verified build tools; allow 8 GiB free. The five assets
+are setup, exact corresponding project-source ZIP, SHA256SUMS, bundle audit and
+release manifest. Dependency notices are preserved in the bundled pinned source
+and locally built application. GitHub's Latest label, once published, identifies
+the recommended download; this remains experimental software.
 
-Validation:69 project tests, native setup/launcher self-tests, fresh local build,
-asset extraction, relocated ISO-free startup and data-preserving uninstall pass.
-ISO-free traces read game data/opening movie and serve the narration correction.
-First-level gameplay/listening/save acceptance of this new asset route remains
-pending. Prior first-level observations apply to the earlier ISO-backed route.
-This is unsigned experimental software; full campaign, clean-interactive Windows,
-trust-profile and hardware qualification remain open. Native120 and Steam are
-not implemented. v0.1.0 remains available with its original bytes.
+Existing DXT colour, GPU fallback/texture decode, narration timing and pause-menu
+fixes are retained. Prior human first-level testing supports smooth60 gameplay,
+complete narration, correct colours and working Esc/save/load on the ISO-backed
+route. The new installed-assets route has local compilation, extraction, relocated
+ISO-free startup and data-preserving uninstall evidence. Final packaged first-level
+gameplay/listening/save observation remains pending. Native120, enhanced camera/
+zombie aiming, texture upscaling, internal-resolution controls and Steam are not
+included. Gameplay, PCM sample rates and authored movie timestamps are unchanged.
+
+Security/trust limitation: unsigned software. Five antivirus engine classifications
+against the preceding simplified installer remain unresolved; a negative local
+Defender scan of that earlier exact file does not establish vendor clearance or
+clear this rebuilt candidate. No Windows protection is disabled or excluded.
+Full campaign, clean interactive Windows/high-DPI, trust-profile and broad hardware
+qualification remain open. Previous releases and their public bytes are preserved.

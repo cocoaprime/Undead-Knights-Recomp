@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Context-sensitive right-stick camera/zombie aiming, internal rendering resolution
+  and texture upscaling are planned; none is implemented or included in 0.1.2.
+
+## 0.1.2 - candidate (experimental; not published)
+
+- Simplify setup to user-level file operations and local build workers; remove
+  direct native process interop, registry/shortcut automation and executable self-copying.
+- Cooperatively cancel between stages, preserving existing installs and saves.
+- Offer update release pages in the browser; no executable update download/launch.
+- Redesign setup/launcher with a dark sidebar, clear actions and expandable logs.
+- Move removal to setup, using its independent worker after closing the game.
+- Antivirus/trust-profile requalification remains pending; this is not a clearance claim.
+- Freeze source/asset identity for release independently of later development;
+  verify tag, explicit Latest designation and anonymously downloaded asset hashes.
+
 ## 0.1.1 - 2026-12-02 (experimental)
 
 - Setup extracts and verifies local game assets. Installed Play no longer needs

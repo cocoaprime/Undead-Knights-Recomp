@@ -168,6 +168,22 @@ class SetupTests(unittest.TestCase):
         self.assertEqual((self.destination / "game.exe").read_bytes(), b"old")
         self.assertEqual(s.read_json(self.state / "settings.json"), {"custom": "retain"})
 
+    def test_cooperative_cancel_after_compile_keeps_existing_game(self):
+        self.app(self.destination)
+        worker = self.root / "worker"
+        worker.mkdir()
+        cancel = self.state / "cancel"
+        s.atomic_json(self.state / "settings.json", {"custom": "retain"})
+        s.atomic_json(worker / "installer-contract.json", {"input_pin": {"iso": {"size_bytes": self.iso.stat().st_size, "sha256": s.digest(self.iso)}}, "channel": {"minimum_free_bytes": 0}})
+        def complete_step(*args):
+            cancel.write_text("cancel")
+        with patch.object(s, "ROOT", worker), patch.object(s, "compile_game", side_effect=complete_step), patch.object(s, "stage_application") as stage:
+            with self.assertRaisesRegex(ValueError, "canceled before staging"):
+                s.install(self.iso, self.destination, self.state, self.root / "downloads", False, cancel)
+            stage.assert_not_called()
+        self.assertEqual((self.destination / "game.exe").read_bytes(), b"old")
+        self.assertEqual(s.read_json(self.state / "settings.json"), {"custom": "retain"})
+
     def test_build_and_game_lock_conflicts_are_reported(self):
         with s.exclusive(self.state / "game.lock"):
             with self.assertRaisesRegex(ValueError, "Close the game"):

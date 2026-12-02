@@ -48,14 +48,26 @@ included. Similar shadow flicker is also observed in the unchanged reference.
 
 ## Updates
 
-Setup checks the public GitHub release feed on opening and prompts when a newer
-setup is available. It verifies the asset size and SHA-256 before running it and
-passes on your selected ISO/destination. Declining or an unavailable network leaves
-local installation available. The installed launcher offers **Check for updates**;
-automatic launcher checks are opt-in. All update installation requires approval.
-This initial **experimental channel includes GitHub prereleases** with numeric
-`vX.Y.Z` tags. A newer setup rebuilds locally before replacing the installed game.
-No live gameplay timing setting is changed by checking for updates.
+Use **Check for updates** to query the public GitHub release feed. Automatic
+launcher checks are optional. A newer release offers to open its GitHub page in
+your browser; setup does not download or launch update executables. Download the
+new setup yourself, then select your ISO and existing destination to rebuild.
+The experimental channel includes published prereleases with numeric `vX.Y.Z`
+tags. Offline play never depends on a successful update check.
+
+The current **0.1.2 candidate** includes an unreleased installer simplification following
+antivirus reports against v0.1.1. It uses ordinary user permissions, cooperative
+cancellation, and no direct native interop, registry registration, shortcut
+scripting, or copied-executable remover. Cancel waits for an active compile step
+before stopping. Setup does not modify antivirus settings or install drivers,
+services or scheduled tasks. The bundled Python/compiler still run locally to
+build the game; the unsigned installer requires renewed antivirus qualification.
+
+Open `UndeadKnights.exe` in the selected game folder to play. To remove it, close
+the game and launcher, open setup, select that installation folder and choose
+**Remove installed game**. Only owned files are removed; saves and settings stay
+in their separate folder. Older releases' Windows uninstall entries/shortcuts may
+remain; this setup does not alter their registry entries.
 
 ## Build from source
 
@@ -71,6 +83,14 @@ source checkout without an ISO or private maintainer metadata. Public compatibil
 fingerprints live in `installer/compatibility.json`. Dependencies are pinned in
 `nakagawa.lock.json` and the upstream prerequisite manifest. Project/runtime changes
 remain in `patches/`; no downloaded framework tree is committed.
+
+Current release preparation is blocked on the final packaged first-level
+gameplay/narration/ESC/save observation and unresolved antivirus classification
+reports. The previous local Defender no-threat result does not clear those
+reports. No new release has been published from this candidate. The next
+reproducible local setup check is `build/installer/UndeadKnightsSetup.exe`;
+keep Windows protections enabled. Camera/aim and graphics enhancements are
+planned independently and are not included in this candidate.
 
 For a direct developer game build with your own ISO:
 

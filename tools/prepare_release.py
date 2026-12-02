@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Prepare only audited release assets; never publish or copy a generated game."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -15,7 +16,7 @@ def sha(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def prepare():
+def prepare(latest=False):
     report = audit.audit("tree", "HEAD")
     audit.audit_history()
     # Do not label uncommitted or differently built sources with the HEAD hash.
@@ -52,6 +53,7 @@ def prepare():
             source.writestr("UndeadKnightsRecomp-source/" + item["path"], audit.git("show", "HEAD:" + item["path"]))
     manifest = {"format": "undead-knights-release-v1", "version": channel["version"],
                 "source_commit": commit, "repository": channel["repository"], "experimental": True,
+                "prerelease": not latest, "make_latest": latest,
                 "assets": [{"name": p.name, "size_bytes": p.stat().st_size, "sha256": sha(p)}
                            for p in sorted(output.iterdir()) if p.name not in ("SHA256SUMS", "release-manifest.json")]}
     (output / "release-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
@@ -60,4 +62,7 @@ def prepare():
 
 
 if __name__ == "__main__":
-    prepare()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--latest", action="store_true",
+                        help="Prepare a non-prerelease explicitly designated Latest; experimental scope is unchanged")
+    prepare(parser.parse_args().latest)

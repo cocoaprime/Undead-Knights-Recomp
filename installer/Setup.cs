@@ -10,13 +10,16 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
-using Microsoft.Win32;
+
+[assembly: AssemblyTitle("Undead Knights Setup")]
+[assembly: AssemblyDescription("Local game recompilation and asset installation")]
+[assembly: AssemblyCompany("Undead Knights Recomp contributors")]
+[assembly: AssemblyProduct("Undead Knights Windows Recompilation")]
 
 internal static class App {
     internal static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };
@@ -88,31 +91,27 @@ internal static class App {
         NoLinks(root);
         if (Directory.Exists(root)) Directory.Delete(root, true);
     }
-    internal static void ExtractPythonForRemove(string root, string target) {
-        string source = Path.Combine(root,"bootstrap","python"); NoLinks(source);
-        foreach (string path in Directory.GetFiles(source,"*",SearchOption.AllDirectories)) {
-            NoLinks(path); string destination = Path.Combine(target,"bootstrap","python",path.Substring(source.Length + 1));
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)); File.Copy(path,destination);
-        }
-        Directory.CreateDirectory(Path.Combine(target,"tools"));
-        File.Copy(Path.Combine(root,"tools","setup_backend.py"),Path.Combine(target,"tools","setup_backend.py"));
-    }
     [STAThread] static int Main(string[] args) {
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         if (args.Contains("--selftest")) return SelfTest.Run(args);
         if (args.Contains("--check-release")) {
             try {
                 Release release=Updates.Check(Option(args,"--installed-version",Text(Channel,"version"))).GetAwaiter().GetResult();
-                string downloaded=null;
-                if(release!=null && args.Contains("--download-probe")) downloaded=Updates.Download(release,Option(args,"--state-root",DefaultState)).GetAwaiter().GetResult();
-                File.WriteAllText(Path.Combine(Home,"release-probe.json"),Json.Serialize(new {available=release!=null,tag=release==null?null:release.Tag,sha256=release==null?null:release.Sha,download_verified=downloaded!=null}));
+                File.WriteAllText(Path.Combine(Home,"release-probe.json"),Json.Serialize(new {available=release!=null,tag=release==null?null:release.Tag,sha256=release==null?null:release.Sha}));
                 return 0;
             } catch(Exception ex) { File.WriteAllText(Path.Combine(Home,"release-probe.json"),Json.Serialize(new {error=ex.Message})); return 1; }
         }
-        if (args.Contains("--job-wait")) { System.Threading.Thread.Sleep(15000); return 0; }
         Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+#if !LAUNCHER
+        if(args.Contains("--preview")) {
+            using(var form=new SetupForm(args)) {
+                form.StartPosition=FormStartPosition.Manual; form.Location=new Point(-10000,-10000); form.Show();
+                using(var bitmap=new Bitmap(form.Width,form.Height)) { form.DrawToBitmap(bitmap,new Rectangle(0,0,form.Width,form.Height)); bitmap.Save(Path.Combine(Home,"setup-preview.png")); }
+            }
+            return 0;
+        }
+#endif
         try {
-            if (args.Contains("--remove-worker")) { Integration.RemoveWorker(args); return 0; }
 #if LAUNCHER
             Application.Run(new LauncherForm(args));
 #else
@@ -123,66 +122,54 @@ internal static class App {
     }
 }
 
-// The worker waits for a gate file before spawning compilers, so every descendant
-// is inside this job before cancellation becomes available.
-internal sealed class WorkerJob : IDisposable {
-    [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern IntPtr CreateJobObject(IntPtr attributes, string name);
-    [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job, int kind, IntPtr info, uint length);
-    [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
-    [DllImport("kernel32.dll")] static extern bool TerminateJobObject(IntPtr job, uint code);
-    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
-    [StructLayout(LayoutKind.Sequential)] struct BasicLimits {
-        public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
-        public uint LimitFlags;
-        public UIntPtr MinimumWorkingSetSize, MaximumWorkingSetSize;
-        public uint ActiveProcessLimit;
-        public UIntPtr Affinity;
-        public uint PriorityClass, SchedulingClass;
-    }
-    [StructLayout(LayoutKind.Sequential)] struct IoCounters { public ulong a,b,c,d,e,f; }
-    [StructLayout(LayoutKind.Sequential)] struct ExtendedLimits {
-        public BasicLimits BasicLimitInformation; public IoCounters IoInfo;
-        public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
-    }
-    IntPtr handle;
-    internal WorkerJob() {
-        handle = CreateJobObject(IntPtr.Zero, null);
-        if (handle == IntPtr.Zero) throw new IOException("Unable to create an isolated build job.");
-        ExtendedLimits limits = new ExtendedLimits(); limits.BasicLimitInformation.LimitFlags = 0x2000; // kill on close
-        int length = Marshal.SizeOf(limits); IntPtr memory = Marshal.AllocHGlobal(length);
-        try {
-            Marshal.StructureToPtr(limits, memory, false);
-            if (!SetInformationJobObject(handle, 9, memory, (uint)length)) throw new IOException("Unable to configure build cancellation.");
-        } catch { Dispose(); throw; } finally { Marshal.FreeHGlobal(memory); }
-    }
-    internal void Attach(Process process) {
-        if (!AssignProcessToJobObject(handle, process.Handle)) { process.Kill(); throw new IOException("Unable to isolate the build process."); }
-    }
-    internal void Cancel() { if (handle != IntPtr.Zero) TerminateJobObject(handle, 1); }
-    public void Dispose() { if (handle != IntPtr.Zero) { CloseHandle(handle); handle = IntPtr.Zero; } }
-}
-
 internal class Window : Form {
     protected Label Title, Status;
     protected ProgressBar Progress;
     protected TextBox Log;
-    protected WorkerJob Job;
+    protected string CancelFile;
     protected bool Busy, Committing;
     protected Window(string title, string subtitle) {
-        Text = title; ClientSize = new Size(720, 560); MinimumSize = new Size(736, 599);
-        Font = new Font("Segoe UI", 10); BackColor = Color.FromArgb(246,247,249);
+        Text = title; ClientSize = new Size(920,550);
+        FormBorderStyle=FormBorderStyle.FixedSingle; MaximizeBox=false;
+        AutoScaleDimensions=new SizeF(96,96); AutoScaleMode=AutoScaleMode.Dpi;
+        Font = new Font("Segoe UI", 10); BackColor = Color.FromArgb(24,27,33); ForeColor=Color.FromArgb(233,235,239);
         StartPosition = FormStartPosition.CenterScreen;
-        Title = new Label { Text = title, Font = new Font("Segoe UI", 23, FontStyle.Bold), Location = new Point(28,22), AutoSize = true };
+        Title = new Label { Text = title, Font = new Font("Segoe UI", 24, FontStyle.Bold), Location = new Point(28,22), AutoSize = true };
         Controls.Add(Title);
-        Controls.Add(new Label { Text = subtitle, Location = new Point(30,72), Size = new Size(660,48) });
-        Status = new Label { Text = "Ready", Location = new Point(30,346), Size = new Size(660,44) }; Controls.Add(Status);
-        Progress = new ProgressBar { Location = new Point(30,394), Size = new Size(660,8), Anchor = AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top }; Controls.Add(Progress);
-        Log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Location = new Point(30,416), Size = new Size(660,116), Anchor = AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top|AnchorStyles.Bottom, Font = new Font("Consolas",8) }; Controls.Add(Log);
+        Controls.Add(new Label { Text = subtitle, Location = new Point(30,76), Size = new Size(660,44), ForeColor=Color.FromArgb(167,175,189) });
+        Status = new Label { Text = "Ready", Location = new Point(30,430), Size = new Size(660,44), AccessibleName="Installation status" }; Controls.Add(Status);
+        Progress = new ProgressBar { Location = new Point(30,482), Size = new Size(660,6), AccessibleName="Installation progress" }; Controls.Add(Progress);
+        Log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Location = new Point(30,546), Size = new Size(660,150), Font = new Font("Consolas",9), Visible=false, AccessibleName="Setup details" }; Controls.Add(Log);
         FormClosing += (s,e) => {
             if (!Busy) return;
             e.Cancel = true;
             MessageBox.Show(Committing ? "Setup is finishing installation. Please wait." : "Use Cancel to stop setup, or close the game before closing this launcher.", Text);
         };
+    }
+    protected void ApplyTheme(Button primary) {
+        foreach(Control control in Controls) {
+            control.Left+=180;
+            var button=control as Button;
+            if(button!=null) {
+                button.FlatStyle=FlatStyle.Flat; button.FlatAppearance.BorderColor=Color.FromArgb(76,84,99);
+                button.BackColor=Color.FromArgb(40,46,57); button.ForeColor=ForeColor; button.Cursor=Cursors.Hand;
+                if(button==primary) { button.BackColor=Color.FromArgb(140,42,55); button.FlatAppearance.BorderSize=0; button.Font=new Font(Font,FontStyle.Bold); }
+            }
+            var input=control as TextBox;
+            if(input!=null) { input.BackColor=Color.FromArgb(34,39,48); input.ForeColor=ForeColor; input.BorderStyle=BorderStyle.FixedSingle; }
+            var link=control as LinkLabel;
+            if(link!=null) { link.LinkColor=Color.FromArgb(202,177,134); link.ActiveLinkColor=Color.White; }
+        }
+        var rail=new Panel { Location=Point.Empty, Size=new Size(180,720), BackColor=Color.FromArgb(16,18,23) };
+        rail.Controls.Add(new Label { Text="UNDEAD\nKNIGHTS", Location=new Point(22,32), Size=new Size(150,80), Font=new Font("Georgia",19,FontStyle.Bold), ForeColor=Color.FromArgb(215,190,147) });
+        rail.Controls.Add(new Label { Text="WINDOWS RECOMP", Location=new Point(24,119), Size=new Size(150,24), Font=new Font("Segoe UI",8,FontStyle.Bold), ForeColor=Color.FromArgb(141,150,165) });
+        rail.Controls.Add(new Panel { Location=new Point(24,169), Size=new Size(40,3), BackColor=Color.FromArgb(170,54,66) });
+        rail.Controls.Add(new Label { Text="YOUR GAME.\nBUILT LOCALLY.\n\nOriginal-speed play\nPatched graphics\nInstalled game assets", Location=new Point(24,203), Size=new Size(146,180), Font=new Font("Segoe UI",10), ForeColor=Color.FromArgb(171,180,195) });
+        rail.Controls.Add(new Label { Text="EXPERIMENTAL\n"+App.Text(App.Channel,"version"), Location=new Point(24,475), Size=new Size(146,50), Font=new Font("Segoe UI",9), ForeColor=Color.FromArgb(141,150,165) });
+        Controls.Add(rail);
+        var details=new LinkLabel { Text="Show technical details", Location=new Point(210,510), AutoSize=true, LinkColor=Color.FromArgb(202,177,134) };
+        details.Click+=(s,e)=> { Log.Visible=!Log.Visible; ClientSize=new Size(920,Log.Visible?720:550); details.Text=Log.Visible?"Hide technical details":"Show technical details"; };
+        Controls.Add(details);
     }
     protected void UI(Action action) { if (!IsDisposed && IsHandleCreated) BeginInvoke(action); }
     protected void Line(string line) {
@@ -200,25 +187,24 @@ internal class Window : Form {
     protected async Task<int> RunWorker(string project, IEnumerable<string> arguments, string logPath) {
         App.NoLinks(logPath);
         Directory.CreateDirectory(Path.GetDirectoryName(logPath));
-        string gate = Path.Combine(Path.GetDirectoryName(logPath), Guid.NewGuid().ToString("N") + ".gate");
-        var all = new List<string> { "-B", Path.Combine(project,"tools","setup_backend.py") }; all.AddRange(arguments); all.Add("--start-gate"); all.Add(gate);
+        string cancel = Path.Combine(Path.GetDirectoryName(logPath), Guid.NewGuid().ToString("N") + ".cancel");
+        var all = new List<string> { "-B", Path.Combine(project,"tools","setup_backend.py") }; all.AddRange(arguments); all.Add("--cancel-file"); all.Add(cancel);
         var info = new ProcessStartInfo(Path.Combine(project,"bootstrap","python","python.exe"), String.Join(" ",all.Select(App.Quote))) {
             WorkingDirectory = project, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
         info.EnvironmentVariables["PYTHONUNBUFFERED"] = "1";
         using (var log = new StreamWriter(logPath, false, Encoding.UTF8) { AutoFlush = true })
-        using (var process = new Process { StartInfo = info })
-        using (var job = new WorkerJob()) {
-            Job = job;
+        using (var process = new Process { StartInfo = info }) {
+            CancelFile = cancel;
             object sync = new object();
             DataReceivedEventHandler receive = (s,e) => { if (e.Data != null) { lock(sync) log.WriteLine(e.Data); UI(() => Line(e.Data)); } };
             process.OutputDataReceived += receive; process.ErrorDataReceived += receive;
             try {
-                process.Start(); job.Attach(process); File.WriteAllText(gate,"ready");
+                process.Start();
                 process.BeginOutputReadLine(); process.BeginErrorReadLine();
                 await Task.Run(() => process.WaitForExit());
                 return process.ExitCode;
-            } finally { Job = null; if (File.Exists(gate)) File.Delete(gate); }
+            } finally { CancelFile = null; if (File.Exists(cancel)) File.Delete(cancel); }
         }
     }
 }
@@ -242,41 +228,49 @@ internal sealed class SetupForm : Window {
         Destination = new TextBox { Location = new Point(30,216), Size = new Size(552,28), Text = App.Option(args,"--destination",Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Undead Knights")) }; Controls.Add(Destination);
         Choose = new Button { Text = "Choose…", Location = new Point(592,214), Size = new Size(98,31) }; Controls.Add(Choose);
         Choose.Click += (s,e) => { using (var dialog = new FolderBrowserDialog { Description = "Choose an empty game folder or an existing Undead Knights installation", SelectedPath = Destination.Text }) if (dialog.ShowDialog(this) == DialogResult.OK) Destination.Text = dialog.SelectedPath; };
-        Automatic = new CheckBox { Text = "Check GitHub for updates automatically (installation always asks first)", Location = new Point(30,258), Size = new Size(660,26) }; Controls.Add(Automatic);
+        Automatic = new CheckBox { Text = "Check for new releases when opening the game launcher", Location = new Point(30,258), Size = new Size(660,26) }; Controls.Add(Automatic);
         string preferences = Path.Combine(State,"settings.json");
         if (File.Exists(preferences)) {
             var existing = App.Read(preferences);
             Automatic.Checked = existing.ContainsKey("automatic_updates") && Convert.ToBoolean(existing["automatic_updates"]);
         }
-        Controls.Add(new Label { Text = "First install downloads about 102 MB of verified build tools. Allow 8 GiB free.\nGame assets are installed locally. Keep your ISO for setup and future rebuilds.", Location = new Point(30,294), Size = new Size(520,48), Font = new Font("Segoe UI",9) });
-        Install = new Button { Text = "Install", Enabled = false, Location = new Point(574,300), Size = new Size(116,36) }; Controls.Add(Install);
-        Cancel = new Button { Text = "Cancel", Visible = false, Location = new Point(574,342), Size = new Size(116,34) }; Controls.Add(Cancel);
+        Controls.Add(new Label { Text = "First install downloads about 102 MB of verified build tools. Allow 8 GiB free.\nGame assets are installed locally. Keep your ISO for setup and future rebuilds.", Location = new Point(30,294), Size = new Size(660,52), Font = new Font("Segoe UI",9) });
+        Install = new Button { Text = "Install", Enabled = false, Location = new Point(534,365), Size = new Size(156,42) }; Controls.Add(Install);
+        Cancel = new Button { Text = "Cancel", Visible = false, Location = new Point(408,365), Size = new Size(116,42) }; Controls.Add(Cancel);
         Iso.TextChanged += async (s,e) => await ValidateIso();
         Install.Click += async (s,e) => { if (Finished) { Process.Start(new ProcessStartInfo(Path.Combine(Destination.Text,"UndeadKnights.exe")) { UseShellExecute = true }); Close(); } else await InstallGame(); };
-        Cancel.Click += (s,e) => { if (Busy && !Committing && MessageBox.Show("Cancel this installation? Your existing game and saves will be retained.", Text, MessageBoxButtons.YesNo) == DialogResult.Yes) { CancelRequested=true; if (Job != null) Job.Cancel(); Cancel.Enabled = false; Status.Text = "Canceling setup…"; } };
-        Shown += async (s,e) => { await ValidateIso(); if(!args.Contains("--skip-update-check")) await CheckNewSetup(); };
+        Cancel.Click += (s,e) => { if (Busy && !Committing && MessageBox.Show("Cancel this installation? Your existing game and saves will be retained.", Text, MessageBoxButtons.YesNo) == DialogResult.Yes) { CancelRequested=true; if (CancelFile != null) File.WriteAllText(CancelFile,"cancel"); Cancel.Enabled = false; Status.Text = "Cancel requested. Waiting for the current build step to finish safely."; } };
+        Shown += async (s,e) => { if(!args.Contains("--preview")) await ValidateIso(); };
+        var updates = new LinkLabel { Text="Check for updates", AutoSize=true, Location=new Point(30,380) };
+        updates.Click += async (s,e) => { if(!Busy) await CheckNewSetup(); }; Controls.Add(updates);
+        var remove = new LinkLabel { Text="Remove installed game", AutoSize=true, Location=new Point(185,380) };
+        remove.Click += async (s,e) => { if(!Busy) await RemoveInstalledGame(); }; Controls.Add(remove);
+        ApplyTheme(Install);
+    }
+    async Task RemoveInstalledGame() {
+        if(MessageBox.Show("Remove the game from the selected install location?\nSaves, settings, unknown files and your ISO will be kept. Close the game and launcher first.",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) return;
+        string parent=Path.Combine(State,"staging"), workspace=Path.Combine(parent,Guid.NewGuid().ToString("N"));
+        Busy=true; Committing=true; Install.Enabled=Browse.Enabled=Choose.Enabled=Iso.Enabled=Destination.Enabled=Automatic.Enabled=false;
+        try {
+            Status.Text="Preparing to remove the installed game...";
+            await Task.Run(()=> { using(Stream payload=Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip")) App.Extract(payload,workspace); });
+            int result=await RunWorker(workspace,new[] {"uninstall","--root",Path.GetFullPath(Destination.Text),"--state-root",Path.GetFullPath(State)},Path.Combine(State,"logs","uninstall.log"));
+            if(result!=0) throw new IOException("Removal did not complete. Close the game/launcher and check technical details before retrying.");
+            Finished=false; Install.Text="Install"; Status.Text="Game removed. Your saves, settings and original ISO were kept.";
+        } catch(Exception ex) { Status.Text=ex.Message; Line(ex.ToString()); }
+        finally {
+            try { App.RemoveWork(workspace,parent); } catch(Exception ex) { Line("Temporary file cleanup: "+ex.Message); }
+            Busy=false; Committing=false; Install.Enabled=Verified; Browse.Enabled=Choose.Enabled=Iso.Enabled=Destination.Enabled=Automatic.Enabled=true;
+        }
     }
     async Task CheckNewSetup() {
-        bool opening=false, downloading=false;
         try {
-            Release release=await Updates.Check(App.Text(App.Channel,"version"));
-            if(IsDisposed || Disposing) return;
-            if(release==null) { Line("No newer setup release is available."); return; }
-            if(Busy || Finished) { Line("A newer setup is available: " + release.Tag + ". Reopen setup to update."); return; }
-            if(MessageBox.Show("A newer setup (" + release.Tag + ") is available. Download and use it now?\nThe download is verified before it runs.",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes) return;
-            downloading=true; Busy=true; Install.Enabled=Browse.Enabled=Choose.Enabled=Iso.Enabled=Destination.Enabled=Automatic.Enabled=false;
-            Status.Text="Downloading and verifying the newer setup…";
-            string setup=await Updates.Download(release,State);
-            Process.Start(new ProcessStartInfo(setup,String.Join(" ",new[] {"--iso",Iso.Text,"--destination",Destination.Text,"--state-root",State,"--skip-update-check"}.Select(App.Quote))) {UseShellExecute=true});
-            opening=true;
-        } catch(Exception ex) { if(!IsDisposed && !Disposing) Line("Setup update unavailable; local installation remains available. " + ex.Message); }
-        finally {
-            if(downloading) Busy=false;
-            if(!IsDisposed && !Disposing) {
-                if(opening) Close();
-                else if(downloading) { Status.Text="Newer setup was not opened. Local installation remains available."; Install.Enabled=Verified; Browse.Enabled=Choose.Enabled=Iso.Enabled=Destination.Enabled=Automatic.Enabled=true; }
-            }
-        }
+            Release release = await Updates.Check(App.Text(App.Channel,"version"));
+            if (IsDisposed || Disposing || Busy || Finished) return;
+            if (release == null) { Status.Text = "No newer setup is available. Select your ISO to install."; return; }
+            if (MessageBox.Show("Release " + release.Tag + " is available. Open its GitHub page?\nDownload and run setup yourself when ready.",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Information) == DialogResult.Yes)
+                Updates.OpenPage(release);
+        } catch (Exception ex) { Line("Update check unavailable: " + ex.Message); }
     }
     async Task ValidateIso() {
         int id = ++ValidationId; Verified = false; Install.Enabled = false;
@@ -310,8 +304,6 @@ internal sealed class SetupForm : Window {
                 int recovery = await RunWorker(Workspace,new[] {"recover","--destination",Path.GetFullPath(Destination.Text),"--state-root",Path.GetFullPath(State)},Path.Combine(State,"logs","setup-recovery.log"));
                 throw new IOException(recovery == 0 ? "Setup did not complete. Existing game and saves are preserved. Details: " + Path.Combine(State,"logs","setup.log") : "Setup did not complete. Rerun setup to recover any interrupted replacement. Recovery files and saves are retained. See " + Path.Combine(State,"logs","setup-recovery.log"));
             }
-            // Best-effort shell integration cannot invalidate the verified game.
-            try { Integration.Register(Destination.Text, State); } catch (Exception ex) { Line("Shortcut/registration: " + ex.Message); }
             Finished = true; Install.Text = "Open launcher"; Install.Enabled = true; Status.Text = "Installation complete. Your patched game is ready.";
         } catch (Exception ex) { Status.Text = ex.Message; Line(ex.ToString()); }
         finally {
@@ -385,25 +377,11 @@ internal static class Updates {
         }
         return newest==null ? null : Parse(App.Json.Serialize(newest),installed,repository,assetName,includeExperimental);
     }
-    internal static async Task<string> Download(Release release, string state) {
-        string folder = Path.Combine(state,"updates"); App.NoLinks(folder); Directory.CreateDirectory(folder);
-        string target = Path.Combine(folder,"UndeadKnightsSetup.exe"), partial = target + ".partial";
-        try {
-            // Stream with a declared-size bound; never run incomplete/unverified bytes.
-            await Task.Run(() => {
-                var request = (HttpWebRequest)WebRequest.Create(release.Url); request.UserAgent = "UndeadKnightsRecomp"; request.Timeout = 30000; request.ReadWriteTimeout = 30000;
-                App.NoLinks(partial);
-                if(File.Exists(partial)) File.Delete(partial);
-                using (var response = request.GetResponse()) using (var input = response.GetResponseStream()) using (var output = new FileStream(partial,FileMode.CreateNew)) {
-                    byte[] buffer = new byte[1024*1024]; long total = 0; int count;
-                    while ((count = input.Read(buffer,0,buffer.Length)) != 0) { total += count; if (total > release.Size) throw new IOException("Update exceeds its declared size."); output.Write(buffer,0,count); }
-                    if (total != release.Size) throw new IOException("Update download is incomplete.");
-                }
-                if (App.Hash(partial) != release.Sha) throw new IOException("Update SHA-256 mismatch. Download discarded.");
-                if (File.Exists(target)) File.Delete(target); File.Move(partial,target);
-            }); return target;
-        } finally { if (File.Exists(partial)) File.Delete(partial); }
+    internal static void OpenPage(Release release) {
+        string url="https://github.com/" + App.Text(App.Channel,"repository") + "/releases/tag/" + Uri.EscapeDataString(release.Tag);
+        Process.Start(new ProcessStartInfo(url) { UseShellExecute=true });
     }
+
 }
 
 internal sealed class LauncherForm : Window {
@@ -419,14 +397,15 @@ internal sealed class LauncherForm : Window {
         Controls.Add(new Label { Text = "Installed setup " + App.Text(Marker,"version") + "\n" + App.Home + "\n\nSaves and settings: " + State, Location = new Point(30,130), Size = new Size(660,96) });
         Play = new Button { Text = "Play", Location = new Point(30,246), Size = new Size(180,44) }; Controls.Add(Play);
         UpdateButton = new Button { Text = "Check for updates", Location = new Point(226,246), Size = new Size(210,44) }; Controls.Add(UpdateButton);
-        Uninstall = new Button { Text = "Uninstall…", Location = new Point(452,246), Size = new Size(150,44) }; Controls.Add(Uninstall);
+        Uninstall = new Button { Text = "Open game folder", Location = new Point(452,246), Size = new Size(150,44) }; Controls.Add(Uninstall);
         Automatic = new CheckBox { Text = "Check for updates automatically", Location = new Point(30,306), Size = new Size(570,28) }; Controls.Add(Automatic);
         var settings = Settings(); Automatic.Checked = settings.ContainsKey("automatic_updates") && Convert.ToBoolean(settings["automatic_updates"]);
         Automatic.CheckedChanged += (s,e) => { try { var current = Settings(); current["automatic_updates"] = Automatic.Checked; SaveSettings(current); } catch (Exception ex) { Status.Text = "Unable to save update preference: " + ex.Message; } };
         Play.Click += async (s,e) => await PlayGame(); UpdateButton.Click += async (s,e) => await CheckUpdates(false);
-        Uninstall.Click += (s,e) => RemoveGame();
-        Shown += async (s,e) => { if (args.Contains("--uninstall")) RemoveGame(); else if (Automatic.Checked) await CheckUpdates(true); };
+        Uninstall.Click += (s,e) => Process.Start(new ProcessStartInfo(App.Home) { UseShellExecute=true });
+        Shown += async (s,e) => { if(args.Contains("--uninstall")) MessageBox.Show("Close this launcher, open the new setup, select this install folder and choose Remove installed game.",Text); else if (Automatic.Checked) await CheckUpdates(true); };
         Status.Text = "Ready to play using installed assets. The ISO is needed only for setup/rebuilds.";
+        ApplyTheme(Play);
     }
     Dictionary<string,object> Settings() { string path = Path.Combine(State,"settings.json"); return File.Exists(path) ? App.Read(path) : new Dictionary<string,object>(); }
     void SaveSettings(Dictionary<string,object> value) {
@@ -445,84 +424,14 @@ internal sealed class LauncherForm : Window {
     }
     async Task CheckUpdates(bool automatic) {
         if (Busy || CheckingUpdates) return;
-        CheckingUpdates = true; UpdateButton.Enabled=false; Status.Text = "Checking GitHub Releases… You can still play.";
-        bool opening = false;
-        bool ownsBusy = false;
+        CheckingUpdates=true; UpdateButton.Enabled=false;
         try {
-            Release release = await Updates.Check(App.Text(Marker,"version"));
-            if(IsDisposed || Disposing) return;
-            if(Busy) { if(release != null) Line("An update is available; check again after closing the game."); return; }
-            if (release == null) { Status.Text = "You have the latest available stable release."; return; }
-            if (MessageBox.Show("Update " + release.Tag + " is available. Download its verified setup and rebuild locally?\nYour ISO and saves will be preserved.",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Information) != DialogResult.Yes) { Status.Text = "Update available. You can install it later."; return; }
-            ownsBusy=true; Busy=true; EnabledControls(false);
-            Status.Text = "Downloading and verifying update…";
-            string setup = await Updates.Download(release,State);
-            string iso = Settings().ContainsKey("iso") ? Convert.ToString(Settings()["iso"]) : App.Text(Marker,"source_iso");
-            Process.Start(new ProcessStartInfo(setup,String.Join(" ",new[] {"--iso",iso,"--destination",App.Home,"--state-root",State}.Select(App.Quote))) { UseShellExecute = true });
-            opening = true;
-        } catch (Exception ex) { if(!IsDisposed && !Disposing) { if(ownsBusy || !Busy) Status.Text = "Updates unavailable; you can still play offline."; Line(ex.Message); if (!automatic && (ownsBusy || !Busy)) MessageBox.Show("Could not check or prepare the update.\n" + ex.Message + "\nYou can still play offline.",Text); } }
-        finally { CheckingUpdates=false; if(ownsBusy) Busy=false; if(!IsDisposed && !Disposing) { if(opening) Close(); else if(!Busy) EnabledControls(true); } }
-    }
-    void RemoveGame() {
-        if (Busy || MessageBox.Show("Remove the installed game? Your saves, settings and original ISO will be kept.",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question) != DialogResult.Yes) return;
-        try { Integration.BeginRemove(App.Home,State); Close(); } catch (Exception ex) { MessageBox.Show(ex.Message,Text); }
-    }
-}
-
-internal static class Integration {
-    const string RegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\UndeadKnightsRecomp";
-    internal static void Register(string root, string state) {
-        root = Path.GetFullPath(root);
-        using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RegistryPath)) {
-            key.SetValue("DisplayName","Undead Knights (Windows recompilation)"); key.SetValue("DisplayVersion",App.Text(App.Channel,"version"));
-            key.SetValue("InstallLocation",root); key.SetValue("DisplayIcon",Path.Combine(root,"UndeadKnights.exe"));
-            key.SetValue("UninstallString",App.Quote(Path.Combine(root,"UndeadKnights.exe")) + " --uninstall");
-            key.SetValue("NoModify",1,RegistryValueKind.DWord); key.SetValue("NoRepair",1,RegistryValueKind.DWord);
-        }
-        // WScript.Shell creates a per-user Start menu shortcut; no system writes.
-        string menu = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
-        Type type = Type.GetTypeFromProgID("WScript.Shell"); object shell = Activator.CreateInstance(type);
-        object shortcut = type.InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[] {Path.Combine(menu,"Undead Knights.lnk")});
-        try {
-            Type shortcutType = shortcut.GetType();
-            shortcutType.InvokeMember("TargetPath",BindingFlags.SetProperty,null,shortcut,new object[] {Path.Combine(root,"UndeadKnights.exe")});
-            shortcutType.InvokeMember("WorkingDirectory",BindingFlags.SetProperty,null,shortcut,new object[] {root});
-            shortcutType.InvokeMember("Save",BindingFlags.InvokeMethod,null,shortcut,null);
-        } finally { Marshal.FinalReleaseComObject(shortcut); Marshal.FinalReleaseComObject(shell); }
-    }
-    internal static void BeginRemove(string root, string state) {
-        // Run the remover from a temporary copy so Windows does not lock files
-        // in the application being removed. The compiled launcher is not copied as a backup.
-        string folder = Path.Combine(state,"uninstall-worker",Guid.NewGuid().ToString("N"));
-        App.NoLinks(folder); Directory.CreateDirectory(folder);
-        App.ExtractPythonForRemove(root,folder);
-        string launcher = Path.Combine(folder,"remove.exe"); File.Copy(Path.Combine(root,"UndeadKnights.exe"),launcher);
-        string args = String.Join(" ",new[] {"--remove-worker","--root",root,"--state-root",state,"--wait-pid",Process.GetCurrentProcess().Id.ToString()}.Select(App.Quote));
-        Process.Start(new ProcessStartInfo(launcher,args) { UseShellExecute = true });
-    }
-    internal static void RemoveWorker(string[] args) {
-        string root = Path.GetFullPath(App.Option(args,"--root","")), state = Path.GetFullPath(App.Option(args,"--state-root",""));
-        int pid = Int32.Parse(App.Option(args,"--wait-pid","0"));
-        try { Process.GetProcessById(pid).WaitForExit(30000); } catch (ArgumentException) { }
-        string python = Path.Combine(App.Home,"bootstrap","python","python.exe"), script = Path.Combine(App.Home,"tools","setup_backend.py");
-        var info = new ProcessStartInfo(python,String.Join(" ",new[] {"-B",script,"uninstall","--root",root,"--state-root",state}.Select(App.Quote))) { UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=App.Home };
-        using (var process = Process.Start(info)) {
-            string output = process.StandardOutput.ReadToEnd(), error = process.StandardError.ReadToEnd(); process.WaitForExit();
-            if (process.ExitCode != 0) throw new IOException(output + error);
-        }
-        using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RegistryPath)) {
-            bool owns = key != null && String.Equals(Convert.ToString(key.GetValue("InstallLocation")),root,StringComparison.OrdinalIgnoreCase);
-            if (owns) Registry.CurrentUser.DeleteSubKeyTree(RegistryPath,false);
-        }
-        string link = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Undead Knights.lnk");
-        // Only delete our shortcut when it still targets this installation.
-        if (File.Exists(link)) {
-            Type type = Type.GetTypeFromProgID("WScript.Shell"); object shell = Activator.CreateInstance(type);
-            object shortcut = type.InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[] {link});
-            try { string target = Convert.ToString(shortcut.GetType().InvokeMember("TargetPath",BindingFlags.GetProperty,null,shortcut,null)); if (String.Equals(target,Path.Combine(root,"UndeadKnights.exe"),StringComparison.OrdinalIgnoreCase)) File.Delete(link); }
-            finally { Marshal.FinalReleaseComObject(shortcut); Marshal.FinalReleaseComObject(shell); }
-        }
-        MessageBox.Show("Undead Knights was removed. Saves, settings and the original ISO were preserved.","Undead Knights");
+            Release release=await Updates.Check(App.Text(Marker,"version"));
+            if(IsDisposed || Disposing || Busy) return;
+            Status.Text=release==null ? "No newer release is available." : "A new release is available: " + release.Tag;
+            if(release!=null && MessageBox.Show("Open the GitHub page for " + release.Tag + "?\nDownload and run setup yourself. Keep your ISO for rebuilding.",Text,MessageBoxButtons.YesNo)==DialogResult.Yes) Updates.OpenPage(release);
+        } catch(Exception ex) { if(!IsDisposed) { Status.Text="Updates unavailable. Offline play is still available."; Line(ex.Message); } }
+        finally { CheckingUpdates=false; if(!IsDisposed && !Busy) EnabledControls(true); }
     }
 }
 
@@ -533,6 +442,11 @@ internal static class SelfTest {
         var results = new List<string>(); int failures = 0;
         Action<string,Action> test = (label,body) => { try { body(); results.Add("PASS " + label); } catch(Exception ex) { failures++; results.Add("FAIL " + label + ": " + ex.Message); } };
         Action<bool> require = value => { if (!value) throw new Exception("assertion failed"); };
+        test("No direct native interop in installer assembly",()=> {
+            foreach(Type type in Assembly.GetExecutingAssembly().GetTypes())
+                foreach(MethodInfo method in type.GetMethods(BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static|BindingFlags.Instance|BindingFlags.DeclaredOnly))
+                    require((method.Attributes & MethodAttributes.PinvokeImpl)==0);
+        });
         test("Windows command quoting",() => { require(App.Quote("a\\") == "\"a\\\\\""); require(App.Quote("a\"b") == "\"a\\\"b\""); });
         test("Missing ISO rejected",() => require(!App.ValidIso(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")),1,new String('a',64))));
         test("Same-size changed ISO rejected",() => {
@@ -548,11 +462,6 @@ internal static class SelfTest {
             require(App.ValidIso(selectedIso,Convert.ToInt64(fingerprint["size_bytes"]),App.Text(fingerprint,"sha256")));
         });
 #endif
-        test("Owned worker cancellation",() => {
-            using(var job=new WorkerJob()) using(var child=Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,"--job-wait") {UseShellExecute=false,CreateNoWindow=true})) {
-                job.Attach(child); job.Cancel(); require(child.WaitForExit(5000)); require(child.ExitCode != 0);
-            }
-        });
         string repo = App.Text(App.Channel,"repository"), name = App.Text(App.Channel,"asset_name");
         Func<string,string,string,string> fixture = (tag,sha,url) => App.Json.Serialize(new {draft=false,prerelease=false,tag_name=tag,assets=new[] {new { name=name,digest=sha,browser_download_url=url,size=1234}}});
         string url1 = "https://github.com/" + repo + "/releases/download/v1.2.3/" + name, digest = "sha256:" + new String('a',64);

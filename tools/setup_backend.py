@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Installer worker: verified local compilation and recoverable promotion.
 
-The graphical setup owns the worker's Windows job (cancellation kills only its
-process tree). This module never downloads game data or changes the input ISO.
+The graphical setup requests cooperative cancellation between build stages. This module never downloads game data or changes the input ISO.
 Application payload and external per-user saves/settings have separate roots.
 """
 
@@ -461,6 +460,8 @@ def install(iso: Path, destination: Path, state: Path, cache: Path,
         event("validate", "Supported USA game image verified", 5)
         try:
             compile_game(iso, contract, cache, cancel)
+            if cancel is not None and cancel.exists():
+                raise ValueError("Installation canceled before staging; previous installation preserved")
             event("stage", "Preparing the installed game and launcher", 88)
             stage_application(destination, state, iso, contract, token, automatic_updates)
             event("verify", "Checking the complete patched installation", 93)
@@ -522,16 +523,8 @@ def main() -> int:
     parser.add_argument("--cancel-file", type=Path)
     parser.add_argument("--automatic-updates", action="store_true")
     parser.add_argument("--root", type=Path, default=ROOT)
-    parser.add_argument("--start-gate", type=Path)
     args = parser.parse_args()
     try:
-        if args.start_gate is not None:
-            deadline = time.monotonic() + 15
-            while not args.start_gate.is_file():
-                if time.monotonic() > deadline:
-                    raise ValueError("Setup process isolation did not become ready")
-                time.sleep(0.05)
-            args.start_gate.unlink()
         if args.action == "verify":
             print(json.dumps(verify_application(args.root)), flush=True)
             return 0
