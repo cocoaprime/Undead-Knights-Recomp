@@ -46,7 +46,7 @@ def api(token, path, method="GET", body=None, binary=None):
     data = json.dumps(body).encode() if body is not None else binary
     if data is not None:
         headers["Content-Type"] = "application/json" if binary is None else "application/octet-stream"
-    with build_opener(NoRedirect()).open(Request(url, data=data, headers=headers, method=method), timeout=180) as response:
+    with build_opener(NoRedirect()).open(Request(url, data=data, headers=headers, method=method), timeout=600 if binary is not None else 60) as response:
         raw = response.read()
         return json.loads(raw) if raw else None
 

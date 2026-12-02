@@ -248,7 +248,7 @@ internal sealed class SetupForm : Window {
             var existing = App.Read(preferences);
             Automatic.Checked = existing.ContainsKey("automatic_updates") && Convert.ToBoolean(existing["automatic_updates"]);
         }
-        Controls.Add(new Label { Text = "First install downloads about 102 MB of verified build tools. Allow 8 GiB free.\nYour ISO stays in place and is required to play. Saves are kept in your user profile.", Location = new Point(30,294), Size = new Size(520,48), Font = new Font("Segoe UI",9) });
+        Controls.Add(new Label { Text = "First install downloads about 102 MB of verified build tools. Allow 8 GiB free.\nGame assets are installed locally. Keep your ISO for setup and future rebuilds.", Location = new Point(30,294), Size = new Size(520,48), Font = new Font("Segoe UI",9) });
         Install = new Button { Text = "Install", Enabled = false, Location = new Point(574,300), Size = new Size(116,36) }; Controls.Add(Install);
         Cancel = new Button { Text = "Cancel", Visible = false, Location = new Point(574,342), Size = new Size(116,34) }; Controls.Add(Cancel);
         Iso.TextChanged += async (s,e) => await ValidateIso();
@@ -426,7 +426,7 @@ internal sealed class LauncherForm : Window {
         Play.Click += async (s,e) => await PlayGame(); UpdateButton.Click += async (s,e) => await CheckUpdates(false);
         Uninstall.Click += (s,e) => RemoveGame();
         Shown += async (s,e) => { if (args.Contains("--uninstall")) RemoveGame(); else if (Automatic.Checked) await CheckUpdates(true); };
-        Status.Text = "Ready to play. Keep the verified ISO at its original location.";
+        Status.Text = "Ready to play using installed assets. The ISO is needed only for setup/rebuilds.";
     }
     Dictionary<string,object> Settings() { string path = Path.Combine(State,"settings.json"); return File.Exists(path) ? App.Read(path) : new Dictionary<string,object>(); }
     void SaveSettings(Dictionary<string,object> value) {

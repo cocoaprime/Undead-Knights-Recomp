@@ -47,8 +47,7 @@ three-part versions. Only newer versions and the
 exact setup asset name/URL are accepted. GitHub's asset SHA-256 digest and size are
 mandatory; partial, oversized, foreign or mismatched downloads are refused.
 Installing requires user approval. Setup rebuilds locally before replacing the
-working game, and preserves settings/saves. Offline play requires the local ISO
-and installed package, with no successful network/update check required.
+working game, and preserves settings/saves. Offline play uses verified extracted assets and the installed package, with no successful network/update check required.
 
 Release preparation (publication needs explicit authorization): update
 `channel.json` in place, build/test setup, review notices and payload, then publish
@@ -75,3 +74,8 @@ acceptance, actual GitHub upgrade testing or Windows trust-profile checks.
 Primary references: [GitHub releases API](https://docs.github.com/en/rest/releases/releases),
 [GitHub release asset digests](https://docs.github.com/en/rest/releases/assets?apiVersion=2022-11-28),
 [Windows .NET Framework availability](https://learn.microsoft.com/en-us/dotnet/framework/install/on-windows-and-server).
+
+Asset installation: setup extracts PSP_GAME/USRDIR into app-owned build/data/disc-assets,
+records a per-file size/SHA-256 manifest, and verifies it before promotion and Play.
+Installed launch removes PSP_ISO and supplies SR_DATAROOT. ISO is still required
+for setup/recompilation updates. These private assets never enter release bundles.

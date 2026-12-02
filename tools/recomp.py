@@ -291,10 +291,15 @@ def check_package_source(metadata: dict) -> None:
 
 
 def launch_plan(iso: Path, narration_timing: str = "corrected", *,
-                state_root: Path | None = None, inspect_input: bool = True) -> tuple[list[str], dict[str, str], Path]:
+                state_root: Path | None = None, inspect_input: bool = True,
+                installed_assets: bool = False) -> tuple[list[str], dict[str, str], Path]:
     require_framework()
-    pin = pinned_input(iso)
-    if inspect_input:
+    if installed_assets:
+        pin = read_pin(INPUT_PIN)
+        verify_installed_assets(pin)
+    else:
+        pin = pinned_input(iso)
+    if inspect_input and not installed_assets:
         iso_metadata(iso)
     check_title()
     package = DATA / "packages" / DISC_ID
@@ -329,12 +334,33 @@ def launch_plan(iso: Path, narration_timing: str = "corrected", *,
         "SR_MODULE_DIR": str(package / "modules"), "SR_FONTDIR": str(package / "font"),
         "SR_MEMSTICK": str(memstick), "SR_FPS_CAP": "native", "SR_GPU_GE": "1",
     })
+    if installed_assets:
+        env.pop("PSP_ISO", None)
+        env["SR_DATAROOT"] = str(DATA / "disc-assets")
     from narration_sync import launch_environment
     env.update(launch_environment(ROOT, pin, narration_timing))
     base = read_json(TITLE)["executable"]["base"]
     command = [str(executable), "--image", str(image), hex(base),
                metadata["runtime"]["run_entry"], "none", "none", "--sched", "--gui"]
     return command, env, package
+
+
+def verify_installed_assets(pin: dict) -> None:
+    from setup_backend import relative_file
+    folder = DATA / "disc-assets"
+    record = read_json(DATA / "disc-assets.json")
+    if record.get("format") != "undead-knights-assets-v1" or record.get("iso") != pin["iso"]:
+        raise ValueError("Installed asset identity mismatch; rerun setup with the original ISO")
+    entries = record.get("files")
+    if not isinstance(entries, dict) or not entries:
+        raise ValueError("Installed asset manifest is empty")
+    for name, expected in entries.items():
+        try:
+            verify_file(relative_file(folder, name), expected, "installed asset " + name)
+        except OSError as exc:
+            raise ValueError("Installed asset missing/unreadable; rerun setup: " + name) from exc
+    for name, expected in pin["plain_files"].items():
+        verify_file(relative_file(DATA / "titles" / DISC_ID / "decrypted", name), expected, "decrypted module")
 
 
 def play(iso: Path, narration_timing: str = "corrected") -> int:

@@ -20,10 +20,13 @@ later. The connected setup bundles Python and public framework sources; you do
 not manually install Python, Git or MSYS2. Clean-PC, Windows trust-profile and
 broader hardware qualification remain pending. The installer is currently unsigned.
 
-Your ISO is read in place, remains required to play, and is never uploaded.
+Setup reads your ISO in place and extracts game assets into the installation.
+After installation, Play uses these verified local assets without the ISO. Keep
+your original ISO somewhere safe for reinstalling or recompilation updates; it
+is never uploaded.
 Application files default to `%LOCALAPPDATA%\Programs\Undead Knights`; saves,
 settings and logs use `%LOCALAPPDATA%\UndeadKnightsRecomp`. Reinstall/update/default
-uninstall preserve user data and original media. Keep the ISO at the selected path.
+uninstall preserve user data and original media. Setup will ask for your ISO again when rebuilding if it has moved.
 **Esc** or **F1** opens the runtime pause menu.
 
 ## Included patches and fixes

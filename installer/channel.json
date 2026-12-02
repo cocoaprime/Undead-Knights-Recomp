@@ -1,7 +1,7 @@
 {
   "app_id": "UndeadKnightsRecomp",
   "display_name": "Undead Knights",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "repository": "cocoaprime/Undead-Knights-Recomp",
   "asset_name": "UndeadKnightsSetup.exe",
   "automatic_checks_default": false,

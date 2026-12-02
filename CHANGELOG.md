@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 - 2026-12-02 (experimental)
+
+- Setup extracts and verifies local game assets. Installed Play no longer needs
+  the ISO; setup/recompilation updates still require it. Existing installations
+  need to rerun the updated setup.
+
 ## 0.1.0 - 2026-12-02 (experimental)
 
 - Windows x64 connected setup with exact ISO validation, destination selection,

@@ -174,6 +174,36 @@ class SetupTests(unittest.TestCase):
                 with s.exclusive(self.state / "game.lock"):
                     self.fail("second writer admitted")
 
+    def test_extracted_asset_verification_needs_no_iso_and_rejects_corruption(self):
+        import recomp as r
+        from input_identity import fingerprint
+        data = self.root / "data"
+        assets = data / "disc-assets"
+        assets.mkdir(parents=True)
+        item = assets / "sound.dat"
+        item.write_bytes(b"synthetic audio")
+        module = data / "titles/ULUS10453/decrypted/EBOOT.elf"
+        module.parent.mkdir(parents=True)
+        module.write_bytes(b"synthetic code")
+        pin = {"iso": {"sha256": "0" * 64, "size_bytes": 1},
+               "plain_files": {"EBOOT.elf": fingerprint(module)}}
+        record = {"format": "undead-knights-assets-v1", "iso": pin["iso"],
+                  "files": {"sound.dat": fingerprint(item)}}
+        s.atomic_json(data / "disc-assets.json", record)
+        self.iso.unlink()
+        with patch.object(r, "DATA", data):
+            r.verify_installed_assets(pin)
+            item.write_bytes(b"damaged audio!!")
+            with self.assertRaises(ValueError):
+                r.verify_installed_assets(pin)
+            item.unlink()
+            with self.assertRaisesRegex(ValueError, "rerun setup"):
+                r.verify_installed_assets(pin)
+            record["files"] = {"../original.iso": {"sha256": "0" * 64}}
+            s.atomic_json(data / "disc-assets.json", record)
+            with self.assertRaises(ValueError):
+                r.verify_installed_assets(pin)
+
     def test_low_space_refuses_build_without_replacing_previous(self):
         self.app(self.destination)
         worker = self.root / "worker"

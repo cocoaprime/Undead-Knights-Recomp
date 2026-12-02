@@ -362,12 +362,66 @@ def stage_application(destination: Path, state: Path, iso: Path, contract: dict,
         output = stage / "local" / name
         output.parent.mkdir(exist_ok=True)
         shutil.copyfile(ROOT / "local" / name, output)
+    event("assets", "Extracting and verifying game assets from your ISO", 90)
+    extract_assets(iso, stage / "build/data/disc-assets", contract["input_pin"])
     owned = sorted(p.relative_to(stage).as_posix() for p in stage.rglob("*") if p.is_file())
     atomic_json(stage / MARKER, {"app_id": APP_ID, "version": contract["channel"]["version"],
                                "install_root": str(destination), "state_root": str(state),
                                "source_iso": str(iso), "automatic_updates": automatic_updates,
                                "owned_files": owned})
     return stage
+
+
+def extract_assets(iso: Path, target: Path, pin: dict) -> None:
+    """Extract original USRDIR files only; never copy the ISO or firmware."""
+    from input_identity import verify_file
+    from nk_core.iso_inspect import list_iso_directory, _read_iso_extent
+    verify_file(iso, pin["iso"], "asset source")
+    no_links(target)
+    target.mkdir(parents=True, exist_ok=False)
+    entries = {}
+    seen = set()
+    total = 0
+    with iso.open("rb") as source:
+        def walk(parts, relative):
+            nonlocal total
+            directory = list_iso_directory(iso, parts, require_final_directory=True)
+            if directory is None:
+                raise ValueError("Game asset directory missing")
+            for entry in directory:
+                name = entry.name
+                if (name in (".", "..") or any(c in name for c in '/\\:') or
+                        name.rstrip(" .") != name or entry.multi_extent):
+                    raise ValueError("Unsupported asset path/extent")
+                key = "/".join((*relative, name))
+                if key.casefold() in seen:
+                    raise ValueError("Duplicate asset path")
+                seen.add(key.casefold())
+                output = relative_file(target, key)
+                if entry.is_directory:
+                    walk((*parts, name), (*relative, name))
+                    continue
+                total += entry.size
+                if total > pin["iso"]["size_bytes"] or len(entries) > 100000:
+                    raise ValueError("Asset extraction exceeds disc bounds")
+                output.parent.mkdir(parents=True, exist_ok=True)
+                checksum = hashlib.sha256()
+                with output.open("xb") as writer:
+                    for offset in range(0, entry.size, 1024 * 1024):
+                        size = min(1024 * 1024, entry.size - offset)
+                        block = _read_iso_extent(source, pin["iso"]["size_bytes"], entry.lba,
+                                                 entry.size, offset, size)
+                        if len(block) != size:
+                            raise ValueError("Truncated asset read")
+                        writer.write(block)
+                        checksum.update(block)
+                entries[key] = {"size_bytes": entry.size, "sha256": checksum.hexdigest()}
+        walk(("PSP_GAME", "USRDIR"), ())
+    if not entries:
+        raise ValueError("No game assets extracted")
+    verify_file(iso, pin["iso"], "asset source after extraction")
+    atomic_json(target.parent / "disc-assets.json", {"format": "undead-knights-assets-v1",
+                                                    "iso": pin["iso"], "files": entries})
 
 
 def verify_application(root: Path) -> dict:
@@ -381,7 +435,8 @@ def verify_application(root: Path) -> dict:
     # This entry is executed by the staged/installed copy's own embedded Python.
     import recomp as r
     command, env, package = r.launch_plan(Path(marker["source_iso"]),
-                                         state_root=Path(marker["state_root"]), inspect_input=False)
+                                         state_root=Path(marker["state_root"]), inspect_input=False,
+                                         installed_assets=True)
     return {"executable": command[0], "package": str(package),
             "narration_corrected": "SR_DATA_REWRITE_GUEST" in env}
 
@@ -434,7 +489,7 @@ def play() -> int:
     settings = read_json(settings_path) if settings_path.exists() else {}
     with exclusive(state / "game.lock"):
         command, env, package = r.launch_plan(Path(settings.get("iso", marker["source_iso"])),
-                                             state_root=state, inspect_input=False)
+                                             state_root=state, inspect_input=False, installed_assets=True)
         logs = state / "logs"
         no_links(logs / "game.log")
         logs.mkdir(exist_ok=True)

@@ -1,25 +1,31 @@
-# Undead Knights 0.1.0 - experimental Windows setup
+# Undead Knights 0.1.1 - experimental Windows setup
 
-Download **UndeadKnightsSetup.exe**. Supply your own exact supported Undead Knights
-(USA) ULUS10453 revision1.04 ISO, choose a destination and click Install. Setup
-recompiles locally with the DXT colour fix, GPU fallback/texture optimizations,
-narration timing correction and working pause-menu paths. The original ISO is
-read in place and remains required; no game code/assets are distributed.
+This update installs game assets locally, so the original ISO is **no longer
+required to play after installation**. Download **UndeadKnightsSetup.exe** and
+rerun setup over your existing installation, selecting your original supported
+Undead Knights (USA), ULUS10453 revision1.04 ISO. Your saves/settings are preserved.
 
-Windows x64, a Vulkan-capable driver and .NET Framework4.8+ are required. About
-102 MB of verified tools are downloaded; allow8 GiB free. Saves/settings live
-outside the application and survive updates/default uninstall.
+Setup extracts 1,183 game-data files (about353 MiB), records their sizes/SHA-256,
+and verifies them before installation and launch. Installed Play uses these local
+assets. Missing or damaged files require repair through setup. The ISO is read
+in place and is still needed for reinstalling or future recompilation updates;
+keep it somewhere safe. No ISO, extracted assets or generated game code is included
+in the downloads or Git repository.
 
-Setup prompts for newer verified setup downloads. Launcher update checks are
-manual or opt-in automatic. This experimental channel includes numeric-tagged
-GitHub prereleases. Updates require approval and recompile against the local ISO.
+Includes all previous colour, GPU-performance, narrated-text timing and pause-menu
+fixes, plus explicit credits to Nakagawa's creator Jstar269 and upstream projects.
+Gameplay/audio clocks are unchanged. Setup/launcher offer newer verified releases;
+automatic launcher checks remain opt-in and update installation requires approval.
 
-First-level testing reports smooth60 gameplay, correct red effects, complete
-narrated sentences, working Esc and save/load. This is an unsigned experimental
-release: full campaign, clean-Windows, trust-profile and hardware qualification
-remain pending. Native120 and Steam integration are not implemented.
+Requires Windows x64, Vulkan-capable graphics and .NET Framework4.8+. Setup downloads
+about102 MB of verified build tools; allow8 GiB free. Assets: setup, corresponding
+project-source ZIP, SHA256SUMS, bundle audit and release manifest.
 
-Assets: setup executable, SHA256SUMS, explicit corresponding project-source ZIP,
-and setup-bundle audit manifest. GitHub's automatic source archives contain the
-same audited commit; public Nakagawa sources and licence notices are also bundled
-with setup. Do not upload generated games, originals, saves or private logs.
+Validation:69 project tests, native setup/launcher self-tests, fresh local build,
+asset extraction, relocated ISO-free startup and data-preserving uninstall pass.
+ISO-free traces read game data/opening movie and serve the narration correction.
+First-level gameplay/listening/save acceptance of this new asset route remains
+pending. Prior first-level observations apply to the earlier ISO-backed route.
+This is unsigned experimental software; full campaign, clean-interactive Windows,
+trust-profile and hardware qualification remain open. Native120 and Steam are
+not implemented. v0.1.0 remains available with its original bytes.

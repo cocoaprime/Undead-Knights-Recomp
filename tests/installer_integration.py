@@ -111,7 +111,8 @@ with s.exclusive(state/'install.lock'),s.exclusive(state/'game.lock'):
 from pathlib import Path
 import recomp as r
 marker=r.read_json(r.ROOT/'installation.json')
-command,env,package=r.launch_plan(Path(marker['source_iso']),state_root=Path(marker['state_root']),inspect_input=False)
+command,env,package=r.launch_plan(Path('Z:/unavailable-original.iso'),state_root=Path(marker['state_root']),inspect_input=False,installed_assets=True)
+assert 'PSP_ISO' not in env
 assert env['SR_MEMSTICK']==str(Path(marker['state_root'])/'savedata')
 assert env['SR_USER_DATA_ROOT']==marker['state_root']
 env.update(SR_VIDEO='offscreen',SR_WINDOW_HIDDEN='1',SR_PRESENT_TRACE='1',SDL_VIDEO_DRIVER='dummy',SDL_VIDEODRIVER='dummy',SDL_AUDIO_DRIVER='dummy',SDL_AUDIODRIVER='dummy',SR_EXIT_AT_VBLANK='240')
