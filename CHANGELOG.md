@@ -5,7 +5,7 @@
 - Context-sensitive right-stick camera/zombie aiming, internal rendering resolution
   and texture upscaling are planned; none is implemented or included in 0.1.2.
 
-## 0.1.2 - candidate (experimental; not published)
+## 0.1.2 - 2026-12-02 (experimental)
 
 - Simplify setup to user-level file operations and local build workers; remove
   direct native process interop, registry/shortcut automation and executable self-copying.
@@ -16,6 +16,8 @@
 - Antivirus/trust-profile requalification remains pending; this is not a clearance claim.
 - Freeze source/asset identity for release independently of later development;
   verify tag, explicit Latest designation and anonymously downloaded asset hashes.
+- User-tested installed first-level narration/text, smooth60 combat, colours,
+  Esc resume and save/load; no Defender alert reported on this test PC.
 
 ## 0.1.1 - 2026-12-02 (experimental)
 

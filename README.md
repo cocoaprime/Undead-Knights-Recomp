@@ -55,7 +55,7 @@ new setup yourself, then select your ISO and existing destination to rebuild.
 The experimental channel includes published prereleases with numeric `vX.Y.Z`
 tags. Offline play never depends on a successful update check.
 
-The current **0.1.2 candidate** includes an unreleased installer simplification following
+Version **0.1.2** includes an installer simplification following
 antivirus reports against v0.1.1. It uses ordinary user permissions, cooperative
 cancellation, and no direct native interop, registry registration, shortcut
 scripting, or copied-executable remover. Cancel waits for an active compile step
@@ -84,13 +84,12 @@ fingerprints live in `installer/compatibility.json`. Dependencies are pinned in
 `nakagawa.lock.json` and the upstream prerequisite manifest. Project/runtime changes
 remain in `patches/`; no downloaded framework tree is committed.
 
-Current release preparation is blocked on the final packaged first-level
-gameplay/narration/ESC/save observation and unresolved antivirus classification
-reports. The previous local Defender no-threat result does not clear those
-reports. No new release has been published from this candidate. The next
-reproducible local setup check is `build/installer/UndeadKnightsSetup.exe`;
-keep Windows protections enabled. Camera/aim and graphics enhancements are
-planned independently and are not included in this candidate.
+The user tested the 0.1.2 installed route: narration finishes and matches text,
+combat is smooth at the reported 60 FPS, colours and Esc resume work, and save/load
+has no reported issue. No Defender alert occurred on that test PC. This focused
+observation does not clear the earlier antivirus classifications or establish broad
+Windows trust/hardware compatibility. Keep protections enabled. Camera/aim and
+graphics enhancements are planned independently and are not included in 0.1.2.
 
 For a direct developer game build with your own ISO:
 

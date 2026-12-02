@@ -20,7 +20,7 @@ the pinned Python embed ZIP and public compatibility fingerprints from
 packages the development framework tree, generated game, ISO, local captures or
 saves. `build/installer/bundle-audit.json` lists every payload member and SHA-256.
 The final setup SHA is recorded in that audit and `SHA256SUMS`. Installer metadata
-`0.1.2` identifies the current unreleased candidate; published 0.1.0/0.1.1
+`0.1.2` identifies this experimental release; published 0.1.0/0.1.1
 assets remain unchanged.
 
 Setup validates the ISO in the UI, then the Python worker repeats full identity

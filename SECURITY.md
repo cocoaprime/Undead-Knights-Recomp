@@ -21,7 +21,7 @@ retail code/assets or user saves. The exact source allowlist and release auditor
 also cover staged Git blobs and the source archive. No scanner proves absence of
 all secrets; review candidate files and dependency provenance before publication.
 
-The current unreleased setup removes direct P/Invoke process management, COM
+The 0.1.2 setup removes direct P/Invoke process management, COM
 shortcut scripting, uninstall registry writes and executable self-copying.
 Cancellation is cooperative; the active build stage completes before cleanup.
 Uninstall runs through setup's existing worker after the game/launcher are closed.
