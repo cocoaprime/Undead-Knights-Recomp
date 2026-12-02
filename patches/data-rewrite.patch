@@ -1,0 +1,123 @@
+--- a/src/rt/hle_data.c
++++ b/src/rt/hle_data.c
+@@ -2547,6 +2547,7 @@
+     const uint8_t *data;
+     uint32_t size;
+     int served;                  /* opened by path and served rewritten at least once */
++    uint8_t *owned_data;          /* only explicit disk registrations own their bytes */
+ } HleEnhancementFile;
+ 
+ static HleEnhancementFile s_enhancement_files[128];
+@@ -2584,11 +2585,75 @@
+     entry->data = data;
+     entry->size = size;
+     entry->served = 0;
++    entry->owned_data = NULL;
+     if (!s_enhancement_report_registered) {
+         s_enhancement_report_registered = 1;
+         sr_at_process_end(hle_enhancement_report);
+     }
+     return 1;
++}
++
++
++/* Explicit local data correction, independent of AOT timing packages. Nothing
++ * registers unless all four SR_DATA_REWRITE_* fields are supplied. Both sides
++ * are hash bound: the replacement here, then original disc bytes on open via
++ * hle_enhancement_attach. No guest instruction, clock or original file changes. */
++static int s_data_rewrite_initialized;
++static int hle_data_rewrite_hash(const char *text, uint8_t out[32]) {
++    if (!text || strlen(text) != 64u) return 0;
++    for (unsigned i = 0; i < 32u; i++) {
++        unsigned value = 0;
++        for (unsigned j = 0; j < 2u; j++) {
++            unsigned char c = (unsigned char)text[i * 2u + j];
++            unsigned nibble;
++            if (c >= '0' && c <= '9') nibble = c - '0';
++            else if (c >= 'a' && c <= 'f') nibble = c - 'a' + 10u;
++            else return 0;
++            value = value * 16u + nibble;
++        }
++        out[i] = (uint8_t)value;
++    }
++    return 1;
++}
++static int hle_data_rewrite_register_disk(const char *guest, const char *stock_hash,
++                                          const char *file, const char *file_hash) {
++    uint8_t stock[32], expected[32], actual[32];
++    if (!guest || !*guest || !file || !*file ||
++        !hle_data_rewrite_hash(stock_hash, stock) ||
++        !hle_data_rewrite_hash(file_hash, expected)) return 0;
++    FILE *fp = sr_fopen_utf8(file, L"rb");
++    if (!fp) return 0;
++    uint32_t size = 0;
++    if (!sr_stream_size_u32(fp, &size) || !size || size > 16u * 1024u * 1024u) {
++        fclose(fp); return 0;
++    }
++    uint8_t *data = (uint8_t *)malloc(size);
++    if (!data) { fclose(fp); return 0; }
++    int read_ok = fread(data, 1u, size, fp) == size && fgetc(fp) == EOF && !ferror(fp);
++    fclose(fp);
++    if (!read_ok) { free(data); return 0; }
++    sr_vfpu_sha256(data, size, actual);
++    if (memcmp(actual, expected, sizeof actual) ||
++        !sr_enhancement_file_register(guest, stock, data, size)) {
++        free(data); return 0;
++    }
++    s_enhancement_files[s_enhancement_file_count - 1u].owned_data = data;
++    fprintf(stderr, "BOOT_EVENT phase=data_rewrite mode=explicit-local-correction stock_sha256=%s replacement_sha256=%s bytes=%u\n",
++            stock_hash, file_hash, size);
++    return 1;
++}
++static void hle_data_rewrite_init(void) {
++    if (s_data_rewrite_initialized) return;
++    s_data_rewrite_initialized = 1;
++    const char *guest = getenv("SR_DATA_REWRITE_GUEST");
++    const char *stock = getenv("SR_DATA_REWRITE_STOCK_SHA256");
++    const char *file = getenv("SR_DATA_REWRITE_FILE");
++    const char *hash = getenv("SR_DATA_REWRITE_SHA256");
++    if (!guest && !stock && !file && !hash) return;
++    if (!hle_data_rewrite_register_disk(guest, stock, file, hash)) {
++        fprintf(stderr, "DATA_REWRITE_INVALID: incomplete configuration, unreadable payload, size limit or SHA-256 mismatch; stopping\n");
++        sr_run_end(1, "data_rewrite_invalid", "DATA_REWRITE_INVALID");
++    }
+ }
+ 
+ /* The whole stock content behind a freshly opened read descriptor. */
+@@ -2643,6 +2708,8 @@
+         HleEnhancementFile *entry = &s_enhancement_files[i];
+         if (strcmp(entry->key, key) != 0 || memcmp(entry->stock_sha256, digest, 32u) != 0)
+             continue;
++        if (entry->owned_data && !entry->served)
++            fprintf(stderr, "BOOT_EVENT phase=data_rewrite_applied path=%s bytes=%u\n", key, entry->size);
+         f->enhancement_data = entry->data;
+         f->size = entry->size;
+         f->off = 0;
+@@ -2660,6 +2727,7 @@
+ }
+ 
+ uint32_t h_io_open_path(const char *path, uint32_t flags, int forced_slot) {
++    hle_data_rewrite_init();
+     /* Write access, append, create or truncate (PSP_O_WRONLY 0x2, PSP_O_APPEND 0x100,
+      * PSP_O_CREAT 0x200, PSP_O_TRUNC 0x400) can change a user file (save states, #2146). */
+     if (flags & 0x0702u) sr_savestate_user_write("sceIoOpen-write");
+@@ -3092,7 +3160,18 @@
+     if (rc >= (uint32_t)(sizeof(s_fds) / sizeof(s_fds[0])) || !s_fds[rc].used) return 0;
+     return hle_enhancement_attach((int)rc, path, 1u);
+ }
+-void sr_hle_test_enhancement_files_reset(void) { s_enhancement_file_count = 0u; }
++int sr_hle_test_data_rewrite_register_disk(const char *guest, const char *stock,
++                                          const char *file, const char *hash) {
++    return hle_data_rewrite_register_disk(guest, stock, file, hash);
++}
++void sr_hle_test_enhancement_files_reset(void) {
++    for (size_t i = 0; i < s_enhancement_file_count; i++) {
++        free(s_enhancement_files[i].owned_data);
++        s_enhancement_files[i].owned_data = NULL;
++    }
++    s_enhancement_file_count = 0u;
++    s_data_rewrite_initialized = 0;
++}
+ uint32_t sr_hle_test_io_devctl_callback_count(void) {
+     return s_memstick_callback_count;
+ }

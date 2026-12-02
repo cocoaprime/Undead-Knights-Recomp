@@ -1,0 +1,78 @@
+--- a/tests/native/hle_thread_selftest.c
++++ b/tests/native/hle_thread_selftest.c
+@@ -4313,6 +4313,61 @@
+     sr_hle_test_enhancement_files_reset();
+     expect(g_end_report_count == 1u,
+            "enhancement data file: registering again after a reset adds no second report");
++
++    /* Explicit disk corrections use the same production descriptor attachment,
++     * but verify both the replacement bytes and the original file digest. */
++    extern int sr_hle_test_data_rewrite_register_disk(const char *, const char *, const char *, const char *);
++    extern uint32_t h_io_open_path(const char *, uint32_t, int);
++    char payload[512], stock_hex[65], replacement_hex[65];
++    uint8_t replacement_digest[32];
++    snprintf(payload, sizeof payload, HLE_BUILD_ROOT "/hle_fd_namespace_ms/NKENH/correction.bin");
++    FILE *replacement_file = fopen(payload, "wb");
++    expect(replacement_file != NULL, "data rewrite: payload opens");
++    if (!replacement_file) return;
++    fwrite(rewritten, 1u, sizeof rewritten - 1u, replacement_file);
++    fclose(replacement_file);
++    sr_vfpu_sha256(rewritten, sizeof rewritten - 1u, replacement_digest);
++    for (unsigned i = 0; i < 32u; i++) {
++        snprintf(stock_hex + i * 2u, 3u, "%02x", digest[i]);
++        snprintf(replacement_hex + i * 2u, 3u, "%02x", replacement_digest[i]);
++    }
++    expect(sr_hle_test_data_rewrite_register_disk("NKENH/Timing.csv", stock_hex, payload, stock_hex) == 0,
++           "data rewrite: incorrect replacement hash is refused");
++    expect(sr_hle_test_data_rewrite_register_disk("NKENH/Timing.csv", "bad", payload, replacement_hex) == 0,
++           "data rewrite: malformed original hash is refused");
++    expect(sr_hle_test_data_rewrite_register_disk("NKENH/Timing.csv", stock_hex, "missing-rewrite-file", replacement_hex) == 0,
++           "data rewrite: missing payload is refused");
++    expect(sr_hle_test_data_rewrite_register_disk("NKENH/Timing.csv", stock_hex, payload, replacement_hex) == 1,
++           "data rewrite: both hashes permit a read-only registration");
++    expect(sr_hle_test_io_open_enhanced(guest, &fd) == 1,
++           "data rewrite: matching original opens through the production attachment");
++    memset(&cpu, 0, sizeof cpu); cpu.r[4] = fd; cpu.r[5] = BUF_ADDR; cpu.r[6] = 64u;
++    got = sr_hle_test_io_read(&cpu);
++    same = got == sizeof rewritten - 1u;
++    for (uint32_t i = 0; same && i < got; i++) same = MEM_R8(BUF_ADDR + i) == rewritten[i];
++    expect(same, "data rewrite: guest receives verified replacement content");
++    memset(&cpu, 0, sizeof cpu); cpu.r[4] = fd; (void)sr_hle_test_io_close(&cpu);
++    sr_hle_test_enhancement_files_reset();
++    const char *env_names[] = {"SR_DATA_REWRITE_GUEST", "SR_DATA_REWRITE_STOCK_SHA256",
++                              "SR_DATA_REWRITE_FILE", "SR_DATA_REWRITE_SHA256"};
++    const char *env_values[] = {"NKENH/Timing.csv", stock_hex, payload, replacement_hex};
++    char *env_saved[4];
++    for (unsigned i = 0; i < 4u; i++) {
++        env_saved[i] = hle_test_env_save(env_names[i]);
++        hle_test_setenv(env_names[i], env_values[i]);
++    }
++    fd = h_io_open_path(guest, 1u, -1);
++    expect(fd < 64u, "data rewrite: normal open activates explicit configuration");
++    memset(&cpu, 0, sizeof cpu); cpu.r[4] = fd; cpu.r[5] = BUF_ADDR; cpu.r[6] = 64u;
++    got = sr_hle_test_io_read(&cpu);
++    same = got == sizeof rewritten - 1u;
++    for (uint32_t i = 0; same && i < got; i++) same = MEM_R8(BUF_ADDR + i) == rewritten[i];
++    expect(same, "data rewrite: normal guest open/read uses the configured correction");
++    memset(&cpu, 0, sizeof cpu); cpu.r[4] = fd; (void)sr_hle_test_io_close(&cpu);
++    for (unsigned i = 0; i < 4u; i++) hle_test_env_restore(env_names[i], env_saved[i]);
++    sr_hle_test_enhancement_files_reset();
++    nk_remove_utf8(payload);
++
+     for (size_t i = 0; i < 2u; i++) {
+         fd_host_path(host, sizeof(host), names[i]);
+         nk_remove_utf8(host);
+@@ -75490,6 +75545,13 @@
+ #ifdef SR_HLE_AOT_BOUNDARY_TEST
+     test_aot_return_boundary_thread_isolation();
+ #endif
++    if (argc > 1 && strcmp(argv[1], "--data-rewrite") == 0) {
++        test_fd_namespace();
++        fprintf(stderr, "data-rewrite: %d checks, %d failures\n", s_checks, s_failures);
++        free(g_mem_base);
++        return s_failures ? 1 : 0;
++    }
++
+     test_prx_export_relocation_behavior();
+     test_module_identity_is_its_export_table();
+     test_variable_import_linker();

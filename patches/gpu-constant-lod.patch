@@ -1,0 +1,97 @@
+--- a/src/rt/gpu_sdl3vk/ge_gpu.c
++++ b/src/rt/gpu_sdl3vk/ge_gpu.c
+@@ -5753,11 +5753,43 @@
+     return e->set_af;
+ }
+ 
+-/* The current texture's mip state; all zero unless ge_tex_mip_active(). */
++static uint32_t log2_pow2(uint32_t v) {
++    uint32_t l = 0;
++    while (v > 1u) { v >>= 1; l++; }
++    return l;
++}
++
++
++/* A Vulkan mip image requires a halving chain; other layouts stay in software
++ * unless a constant LOD proves that none of their higher levels can be read. */
++static int tex_mip_sizes_supported(const GeState *g) {
++    if (g->tex_w <= 0 || g->tex_h <= 0 || g->tex_w > 512 || g->tex_h > 512) return 1;
++    uint32_t wl = log2_pow2((uint32_t)g->tex_w), hl = log2_pow2((uint32_t)g->tex_h);
++    if (g->tex_max_level > (wl > hl ? wl : hl)) return 0;
++    for (uint32_t level = 1; level <= g->tex_max_level; level++) {
++        if (g->tex_mip_wlog2[level - 1u] != (wl > level ? wl - level : 0u) ||
++            g->tex_mip_hlog2[level - 1u] != (hl > level ? hl - level : 0u))
++            return 0;
++    }
++    return 1;
++}
++
++/* Keep the existing path for valid chains. Constant nonpositive LOD selects
++ * level zero only (ge_tex_level_pick); equal min/mag filters preserve level and
++ * filter selection on the one-level path. Ignore only an invalid unused chain
++ * that would otherwise force a full-screen software pass. */
++static int tex_mip_chain_needed(const GeState *g) {
++    if (!ge_tex_mip_active(g)) return 0;
++    return !(g->tex_level_mode == 1u && g->tex_lod_bias <= 0.0f &&
++             (g->tex_filter & 1u) == ((g->tex_filter >> 8) & 1u) &&
++             !tex_mip_sizes_supported(g));
++}
++
++/* The texture levels this draw can actually sample. */
+ static void tex_mip_key(TexMipKey *k) {
+     const GeState *g = s_ge;
+     memset(k, 0, sizeof(*k));
+-    if (!ge_tex_mip_active(g)) return;
++    if (!tex_mip_chain_needed(g)) return;
+     k->max_level = g->tex_max_level;
+     k->mode = g->tex_level_mode;
+     k->linear = (g->tex_filter >> 1) & 1u;
+@@ -5774,11 +5806,6 @@
+     }
+ }
+ 
+-static uint32_t log2_pow2(uint32_t v) {
+-    uint32_t l = 0;
+-    while (v > 1u) { v >>= 1; l++; }
+-    return l;
+-}
+ 
+ /* Whether the current state's mip levels fit one Vulkan mip chain and sampler (#1373). In
+  * the automatic and slope modes psp.frag picks the level per fragment in the PSP's 1/16-level
+@@ -5790,16 +5817,8 @@
+  * every level as given. A state without mip levels, or one drawn untextured, always fits. */
+ static int tex_mip_chain_supported(void) {
+     const GeState *g = s_ge;
+-    if (!g->tex_enable || g->clear || !g->tex_addr || !ge_tex_mip_active(g)) return 1;
+-    if (g->tex_w <= 0 || g->tex_h <= 0 || g->tex_w > 512 || g->tex_h > 512) return 1;
+-    uint32_t wl = log2_pow2((uint32_t)g->tex_w), hl = log2_pow2((uint32_t)g->tex_h);
+-    if (g->tex_max_level > (wl > hl ? wl : hl)) return 0;
+-    for (uint32_t level = 1; level <= g->tex_max_level; level++) {
+-        if (g->tex_mip_wlog2[level - 1u] != (wl > level ? wl - level : 0u) ||
+-            g->tex_mip_hlog2[level - 1u] != (hl > level ? hl - level : 0u))
+-            return 0;
+-    }
+-    return 1;
++    if (!g->tex_enable || g->clear || !g->tex_addr || !tex_mip_chain_needed(g)) return 1;
++    return tex_mip_sizes_supported(g);
+ }
+ 
+ /* A mip level inside a render target the GPU drew after its last readback would decode stale
+@@ -8212,7 +8231,7 @@
+         b->pc.texsize[1] = (float)g->tex_h;
+         /* Automatic or slope level of detail, per fragment in psp.frag (#1373). Such a state
+          * always samples a cached chain: a render target bound directly has no levels. */
+-        if (ge_tex_mip_active(g) && tex_lod_per_fragment(g->tex_level_mode)) {
++        if (tex_mip_chain_needed(g) && tex_lod_per_fragment(g->tex_level_mode)) {
+             flags |= F_LODFRAG;
+             lodcfg = (g->tex_level_mode == 2u ? 1u : 0u) | (((g->tex_filter >> 1) & 1u) << 1) |
+                      ((g->tex_max_level & 7u) << 2);
+@@ -8345,7 +8364,7 @@
+              * It decodes guest VRAM through the view, as ge.c does, once every target's pixels the
+              * view can reach are there. */
+             const int view_read = (g->tex_addr & 0x00200000u) != 0u;
+-            const int plain_read = src->gpu_valid && !depth_read && !view_read && !nortt && !ge_tex_mip_active(g) &&
++            const int plain_read = src->gpu_valid && !depth_read && !view_read && !nortt && !tex_mip_chain_needed(g) &&
+                 !g->tex_swizzle && (g->tex_bufw == src->stride || g->tex_bufw == 0) && (toff % bpp_s) == 0;
+             /* An 8888 target read as CLUT32 with nearest filtering both ways (#3216): the same
+              * direct bind, with the palette as set 3 (pal_get). A filtered read would blend

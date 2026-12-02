@@ -1,0 +1,43 @@
+{
+  "format": "undead-knights-connected-setup-v1",
+  "input_pin": {
+    "format": "undead-knights-private-input-v1",
+    "metadata": {
+      "disc_id": "ULUS10453",
+      "title": "UNDEAD KNIGHTS",
+      "version": "1.04",
+      "region": "NA"
+    },
+    "iso": {
+      "size_bytes": 507510784,
+      "sha256": "3eb2c7ddd7f3716e35c77e2714d26576cf82569dbc0de52fb700b0e8fe845796"
+    },
+    "source_media": {
+      "PSP_GAME/SYSDIR/EBOOT.BIN": "fc2c322c8bda44ca15254aaa8ed812887038862f8e6773a3aafb3f7afe06f561",
+      "PSP_GAME/USRDIR/Modules/libfont.prx": "cbef87d6822f4a9ac27141063f2b77ad149526fb18caac86e701a48d5dea5543"
+    },
+    "plain_files": {
+      "EBOOT.elf": {
+        "size_bytes": 2100057,
+        "sha256": "388dff4419fd3dd77945ecb2c1b4b971b7232c5adc1ad8506cb22cf8f1e1dbea"
+      },
+      "libfont.prx": {
+        "size_bytes": 35286,
+        "sha256": "277f15e49c005a71189685bf806375e56a4c609c961857916dc114ef8c5073f8"
+      }
+    },
+    "method": "streamed ISO SHA-256; disc-member decryption independently checked against cache"
+  },
+  "narration_sites": {
+    "format": "undead-knights-narration-sync-v1",
+    "iso": {
+      "size_bytes": 507510784,
+      "sha256": "3eb2c7ddd7f3716e35c77e2714d26576cf82569dbc0de52fb700b0e8fe845796"
+    },
+    "disc_path": "PSP_GAME/USRDIR/OutGame/US/outgame.arc",
+    "archive_sha256": "1213d0a3593e74bba11f33fa81f2934bb273ec74243cdbae0fa9ca311f7d20cf",
+    "member": "lua_monologue.hlh",
+    "script_sha256": "0b0497791dd39c5de52d761820da1587281ae4cda3266205352741bf271a3fed",
+    "wait_calls": 8
+  }
+}

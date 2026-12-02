@@ -1,0 +1,13 @@
+--- a/src/rt/env_registry.h
++++ b/src/rt/env_registry.h
+@@ -71,6 +71,10 @@
+     X("SR_CHEATS_FILE", "path", "unset (no cheats)", "cheats.c", "The CWCheat file SR_CHEATS=1 reads; the launcher names cheats/<DISC-ID>.ini in the user data folder, or the --cheats-file path.") \
+     X("SR_CODE_CAPTURE", "path", "unset (no capture written)", "recomp.c", "Folder to which a run stopped by a call into unowned RAM writes the code around the target, for tools/code_capture.py (#1933).") \
+     X("SR_DATAROOT", "path", "unset", "hle_thread_selftest.c", "Extracted data root directory used to serve guest files from the host; the self-test saves and restores it.") \
++    X("SR_DATA_REWRITE_FILE", "path", "unset", "hle_data.c", "Local read-only data correction payload; requires guest path and both SHA-256 fields.") \
++    X("SR_DATA_REWRITE_GUEST", "string", "unset", "hle_data.c", "Exact disc path for an explicitly configured local data correction.") \
++    X("SR_DATA_REWRITE_SHA256", "string", "unset", "hle_data.c", "SHA-256 of the local correction payload; mismatches stop the run.") \
++    X("SR_DATA_REWRITE_STOCK_SHA256", "string", "unset", "hle_data.c", "SHA-256 of the original disc file to replace; verified on open.") \
+     X("SR_DEBUG", "list", "unset (legacy per-subsystem variables decide)", "debug.h,hle.c", "Bitmask (strtoul, base 0) selecting debug log categories; 0x08 also enables GE display-list dumping.") \
+     X("SR_DEBUG_THREAD_LOG", "flag-presence", "off", "hle_kernel_interrupt.c", "Diagnostic switch read in hle_kernel_interrupt.c for thread and interrupt logging.") \
+     X("SR_DELAYLOG", "flag-presence", "off", "sched.c", "Logs scheduler thread-delay events; read once per process.") \

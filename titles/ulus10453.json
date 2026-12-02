@@ -1,0 +1,42 @@
+{
+  "codegen_profile": "none",
+  "disc": {
+    "id": "ULUS10453",
+    "region": "NA",
+    "revision_policy": "exact-disc-id"
+  },
+  "display_name": "UNDEAD KNIGHTS",
+  "executable": {
+    "base": 142622720,
+    "bss_metadata_source": "none",
+    "entry": 143544832,
+    "extra_executable_spans": [],
+    "load_address": 142622720,
+    "load_address_evidence": "documented-psp-default"
+  },
+  "feature_requirements": [],
+  "filesystem": {
+    "data_root": "",
+    "device_prefixes": [
+      "disc0:",
+      "ms0:"
+    ],
+    "loose_content_roots": [],
+    "memory_stick_root": "savedata"
+  },
+  "game_name": "experimental-ulus10453",
+  "hle_profile": "generic",
+  "id": "experimental-ulus10453",
+  "kind": "retail",
+  "modules": [
+    {
+      "guest_path": "disc0:/PSP_GAME/USRDIR/Modules/libfont.prx",
+      "name": "libfont.prx",
+      "placement": "runtime",
+      "required": true,
+      "role": "guest-prx"
+    }
+  ],
+  "schema_version": 1,
+  "verification_profile": "experimental-unverified"
+}

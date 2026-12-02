@@ -1,0 +1,62 @@
+{
+  "framework_revision": "94b7a92005177c78207f43b839ea65a891b9670c",
+  "patches": [
+    {
+      "source": "src/rt/ge.c",
+      "patch": "ge-dxt-colours.patch",
+      "base_sha256": "7d981b79bcc531eaf68e0a7306d9daabc6a3f124e40b8aa6974030c7e251150d",
+      "result_sha256": "a1221f27b292dab6f67c4139839b1fd256e2c44621dae3bcfe50293c4048b044",
+      "patch_sha256": "8bad6f5d0b3bc38edb88f5880ab84a4a0a07c36cad7dc6a2f668b30189c5ddb8",
+      "purpose": "Correct DXT endpoint red/blue order and decode bounded linear CLUT16/32 rows through checked VRAM-aware copies; preserve sampler fallback.",
+      "reference": "https://github.com/hrydgard/ppsspp/blob/v1.20.4/GPU/Common/TextureDecoder.cpp#L562-L582"
+    },
+    {
+      "source": "tools/test_nk_cli_progress.py",
+      "patch": "vram-dxt-fixture.patch",
+      "base_sha256": "faf76217c9b1c142221a28f486bac990e35005ff707f6d8cdc42235a2867b21f",
+      "result_sha256": "456ca252c2c96270986b2a7833a34709060750819587846228382b73a9b4289c",
+      "patch_sha256": "2cf476272d216c31f847a836e27676955ec3a88c4bd4a07137a5f8a9ef69d44e",
+      "purpose": "Encode red DXT test endpoints as RGB565; preserve expected red PNG output."
+    },
+    {
+      "source": "src/rt/gpu_sdl3vk/ge_gpu.c",
+      "patch": "gpu-constant-lod.patch",
+      "base_sha256": "4d860b9bebfea0cffb500d84c23e394470ca07747a79ffd3b40f4a15d79e6cea",
+      "result_sha256": "be3158634ce1b62221050ae9ec7d41105f256cc384440ff9b725541dca4aa23c",
+      "patch_sha256": "266da8c44d4e1eae25e09f59f18ff10bea3084d3a83630c737b75d954b2fe8e4",
+      "purpose": "Avoid invalid unused mip-chain CPU fallback at constant nonpositive LOD with identical min/mag filters; valid chains retain original path."
+    },
+    {
+      "source": "src/rt/gpu_sdl3vk/ge_gpu_selftest.inc",
+      "patch": "gpu-mip-regression.patch",
+      "base_sha256": "0007edfca1df3f2460ceb3eac2cb392982a90dcaf8a08fa63fb48f2d821725cb",
+      "result_sha256": "f8837131a4774228ad6e32760d8921f5ea56d21bf3bacf37431c25aa9beb6561",
+      "patch_sha256": "d065888e2b915d7149b9f164ca0acb731d48105ec349c60ff32c617e2e5da96e",
+      "purpose": "Constant-LOD fallback guards and scalar equivalence for linear wide-index CLUT rows, mirrors, palettes and mip levels."
+    },
+    {
+      "source": "src/rt/hle_data.c",
+      "patch": "data-rewrite.patch",
+      "base_sha256": "8c752a7c9c27f88516c81e070a557d7a3f7707594e043594488bf938886604b9",
+      "result_sha256": "a2d6ab1890d284b3ecb7d63e54986cfcb638ac5c1898420cf63883a3bd1d76d9",
+      "patch_sha256": "a0977e7565de0fce4c54057b5f6947adff836b96a3a184f9a6fc3da5a6cd2e19",
+      "purpose": "Explicit opt-in read-only data correction via existing stock-hash-checked descriptor path; verify replacement bytes and preserve all guest/audio clocks."
+    },
+    {
+      "source": "src/rt/env_registry.h",
+      "patch": "data-rewrite-registry.patch",
+      "base_sha256": "6cdc412a4c949e22db4138fad81960b0d1f346eba6ce41069ab56a38998d4c10",
+      "result_sha256": "988eacaa7a7a26eaa52ccbf2663ff8d12e944482e9892e84a61cbb874b01f927",
+      "patch_sha256": "febbedb26ee47a172dc652869526e6dac4f519140b26d2f4cd38ee32a82e391f",
+      "purpose": "Declare the four explicit local data correction inputs; all absent keeps the stock path."
+    },
+    {
+      "source": "tests/native/hle_thread_selftest.c",
+      "patch": "data-rewrite-regression.patch",
+      "base_sha256": "904ba91b9df1d7f9c24b398f5628cd003c8f886b83b239d4897d80b6663dc7cb",
+      "result_sha256": "4d153830f2ded0d35507e623bd440495249429c82faea5c14adb7fb8ce946f5c",
+      "patch_sha256": "42ed0ae3d7bdf78e810387818200707c45daee9cb49ab38c0c8e0b6e516453c0",
+      "purpose": "Production guest open/read coverage for explicit data corrections, replacement hash refusal, malformed identity and missing payload."
+    }
+  ]
+}

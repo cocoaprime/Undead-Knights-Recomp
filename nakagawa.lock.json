@@ -1,0 +1,14 @@
+{
+  "repository": "https://github.com/Jstar269/Nakagawa-Recomp",
+  "revision": "94b7a92005177c78207f43b839ea65a891b9670c",
+  "archive_url": "https://codeload.github.com/Jstar269/Nakagawa-Recomp/zip/94b7a92005177c78207f43b839ea65a891b9670c",
+  "license": "GPL-3.0-or-later",
+  "source_checks": {
+    "Makefile": "6b4e429773736503b84c8a97f4654a793a1c5b51fcaef7d2e0dff97ed205364b",
+    "tools/nk_cli.py": "864150ee872bf1a1e5d44019a3970cc07bf7caf6365b93f9b887a3735f1c01b1",
+    "tools/title_codegen_plan.py": "8a3725e8a427d9777f4b090706d7485c2006dd08e735a95a944d366ab3a3aa97",
+    "tools/nk_core/decrypt_tool.py": "e4622e4bd0b30cbfa261e18bc51a6d0e87659a5fbb06dbb3afaac9db7f62f8db",
+    "assets/prereq_manifest.json": "e0a899d9c9ed5214f52b27fde7e9d36e910db421b5733f5ecc9f39f23726275c"
+  },
+  "archive_sha256": "30bbf752feddb033b2474ab26811b21bb21340586e35f74dc11ef348f0da3fb8"
+}

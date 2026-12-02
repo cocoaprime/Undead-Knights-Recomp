@@ -1,0 +1,22 @@
+name: Bug report
+description: Report an installer, graphics, timing or gameplay problem.
+body:
+  - type: markdown
+    attributes:
+      value: Do not attach ISOs, game assets, saves, credentials or unredacted private logs.
+  - type: input
+    id: version
+    attributes:
+      label: Release and Windows version
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps, expected behavior and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: GPU, driver and relevant settings

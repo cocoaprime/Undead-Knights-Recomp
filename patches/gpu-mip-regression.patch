@@ -1,0 +1,110 @@
+--- a/src/rt/gpu_sdl3vk/ge_gpu_selftest.inc
++++ b/src/rt/gpu_sdl3vk/ge_gpu_selftest.inc
+@@ -3449,6 +3449,12 @@
+         { "slope-between",       0x006u, 3u, 2u, 0u,  16, 1, -1, 0, 0, 1.5f, 0 },
+         /* Level 1 declared 8x8 cannot sit in a halving chain: the software rasterizer draws,
+          * in constant and per-fragment modes alike. */
++        /* Unused non-halving levels cannot force software at constant base LOD. */
++        { "const0-unused-chain",  0x004u, 3u, 1u, 0u,   16, 0, 0, 0, 3u, 0.0f, 0 },
++        { "const0-unused-linear", 0x107u, 3u, 1u, 0u,   16, 1, -1, 0, 3u, 0.0f, 0 },
++        { "const-neg-unused",    0x004u, 3u, 1u, 0xF0u, 4, 0, 0, 0, 3u, 0.0f, 0 },
++        /* Different filters retain the fallback and compare the filtered pixels. */
++        { "const0-filter-guard",  0x104u, 3u, 1u, 0u,    4, 0, -1, 0, 3u, 0.0f, 1 },
+         { "chain-fallback",      0x004u, 3u, 1u, 16u, 16, 0, 1, 0, 3u, 0.0f, 1 },
+         { "chain-fallback-auto", 0x004u, 3u, 0u, 0u,   4, 0, -1, 0, 3u, 0.0f, 1 },
+         /* Only level 1's address changes after const-level-1: the cache must not reuse it. */
+@@ -19590,6 +19596,77 @@
+     return 1;
+ }
+ 
++/* Source-owned scalar comparison for linear CLUT16/32 row decoding. Exercise
++ * palette transform extremes, padded rows, both non-contiguous mirrors and a
++ * rectangle crossing into a mirror. These are decoder equivalence tests, not
++ * physical PSP evidence or a frame-rate qualification. */
++static uint32_t coherence_clut_pixel(uint32_t raw, uint32_t format) {
++    uint32_t r, g, b, a;
++    if (format == 3u) return raw;
++    if (format == 0u) {
++        r = raw & 31u; g = (raw >> 5) & 63u; b = (raw >> 11) & 31u;
++        r = (r << 3) | (r >> 2); g = (g << 2) | (g >> 4); b = (b << 3) | (b >> 2); a = 255u;
++    } else if (format == 1u) {
++        r = raw & 31u; g = (raw >> 5) & 31u; b = (raw >> 10) & 31u;
++        r = (r << 3) | (r >> 2); g = (g << 3) | (g >> 2); b = (b << 3) | (b >> 2);
++        a = raw & 0x8000u ? 255u : 0u;
++    } else {
++        r = (raw & 15u) * 17u; g = ((raw >> 4) & 15u) * 17u;
++        b = ((raw >> 8) & 15u) * 17u; a = ((raw >> 12) & 15u) * 17u;
++    }
++    return r | (g << 8) | (b << 16) | (a << 24);
++}
++
++static int coherence_run_clut_wide_decode(void) {
++    static const uint32_t addresses[] = {0x04088000u, 0x04288000u, 0x04688000u, 0x041ffff0u};
++    static const uint32_t shifts[] = {0u, 4u, 8u, 16u, 31u};
++    static const uint32_t masks[] = {0u, 15u, 255u};
++    static const uint32_t starts[] = {0u, 17u, 31u};
++    uint32_t actual[128];
++    unsigned cases = 0;
++    coherence_reset_targets();
++    memset(s_ge, 0, sizeof(*s_ge));
++    uint8_t *physical = (uint8_t *)SR_HOST(0x04000000u);
++    for (uint32_t i = 0; i < 0x200000u; i++) physical[i] = (uint8_t)((i * 73u) ^ (i >> 7) ^ (i >> 13));
++    for (uint32_t i = 0; i < sizeof(s_ge->clutram); i++) s_ge->clutram[i] = (uint8_t)(i * 31u + (i >> 3));
++    for (uint32_t fmt = 6u; fmt <= 7u; fmt++)
++    for (uint32_t palette = 0; palette < 4u; palette++)
++    for (unsigned ai = 0; ai < sizeof(addresses)/sizeof(addresses[0]); ai++)
++    for (unsigned si = 0; si < sizeof(shifts)/sizeof(shifts[0]); si++)
++    for (unsigned mi = 0; mi < sizeof(masks)/sizeof(masks[0]); mi++)
++    for (unsigned oi = 0; oi < sizeof(starts)/sizeof(starts[0]); oi++)
++    for (uint32_t level = 0; level < 2u; level++) {
++        s_ge->tex_addr = addresses[ai]; s_ge->tex_fmt = fmt;
++        s_ge->tex_w = 16; s_ge->tex_h = 8; s_ge->tex_bufw = 23;
++        s_ge->clut_fmt = palette | (shifts[si] << 2) | (masks[mi] << 8) | (starts[oi] << 16);
++        s_ge->tex_multi_clut = 1;
++        s_ge->tex_mip_addr[0] = addresses[ai]; s_ge->tex_mip_bufw[0] = 23;
++        s_ge->tex_mip_wlog2[0] = 4; s_ge->tex_mip_hlog2[0] = 3;
++        if (level) ge_decode_tex_level_rgba(level, actual); else ge_decode_tex_rgba(actual);
++        const uint32_t bpp = fmt == 6u ? 2u : 4u;
++        const uint32_t pitch = ge_tex_row_bytes(23u, bpp * 8u);
++        for (uint32_t y = 0; y < 8u; y++) for (uint32_t x = 0; x < 16u; x++) {
++            const uint32_t addr = addresses[ai] + y * pitch + x * bpp;
++            uint32_t index = sr_r16(addr);
++            if (bpp == 4u) index |= (uint32_t)sr_r16(addr + 2u) << 16;
++            const uint32_t start_mask = palette == 3u ? 255u : 511u;
++            index = (((index >> shifts[si]) & masks[mi]) | ((starts[oi] << 4) & start_mask)) & start_mask;
++            uint32_t colour = 0;
++            memcpy(&colour, s_ge->clutram + index * (palette == 3u ? 4u : 2u), palette == 3u ? 4u : 2u);
++            const uint32_t expected = coherence_clut_pixel(colour, palette);
++            if (actual[y * 16u + x] != expected) {
++                fprintf(stderr, "wide CLUT decode FAIL case=%u fmt=%u palette=%u addr=%08x shift=%u mask=%u start=%u level=%u pixel=%u got=%08x expected=%08x\n",
++                        cases, fmt, palette, addresses[ai], shifts[si], masks[mi], starts[oi], level,
++                        y * 16u + x, actual[y * 16u + x], expected);
++                return 0;
++            }
++        }
++        cases++;
++    }
++    printf("gpu coherence selftest: PASS clut-wide-decode %u scalar/row comparisons; mirrors, palette formats, shift/mask/start and mip levels\n", cases);
++    return 1;
++}
++
+ static int coherence_selftest_cases(void) {
+     /* SR_GPU_COHERENCE_CASE=scaled-upload (the harness's --case) runs that case alone, as the
+      * recipe does at render scales 2 and 4: the other fixtures expect 1x pixels (a filtered sample
+@@ -19598,6 +19675,8 @@
+     if (only && *only) {
+         if (strcmp(only, "batch-state-elision") == 0) return coherence_run_batch_state_elision();
+         if (strcmp(only, "scaled-upload") == 0) return coherence_run_scaled_upload();
++        if (strcmp(only, "mip-levels") == 0) return coherence_run_mip_levels();
++        if (strcmp(only, "clut-wide-decode") == 0) return coherence_run_clut_wide_decode();
+         if (strcmp(only, "mip-lod") == 0) return coherence_run_mip_lod();
+         if (strcmp(only, "mip-clut") == 0) return coherence_run_mip_clut();
+         if (strcmp(only, "readback-rows") == 0) return coherence_run_readback_rows();
+@@ -19733,6 +19812,7 @@
+     if (!coherence_run_undrawn_rows()) ok = 0;
+     if (!coherence_run_vertex_vram_quiet()) ok = 0;
+     if (!coherence_run_clut_stride_padding()) ok = 0;
++    if (!coherence_run_clut_wide_decode()) ok = 0;
+     if (!coherence_run_depth_alias_no_zwrite()) ok = 0;
+     if (!coherence_run_scalar_vram_read(0x04080000u)) ok = 0;
+     /* zbp 0x0a2000: bit 13 set, so the absolute XOR differs from the within-buffer form (0x0a6854 vs
