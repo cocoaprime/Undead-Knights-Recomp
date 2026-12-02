@@ -413,7 +413,7 @@ def inspect_media(iso: Path) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("setup", "inspect", "inspect-media", "prepare-narration", "pin-input", "bringup", "plan", "status", "play", "capture", "fixture"))
+    parser.add_argument("action", choices=("setup", "inspect", "inspect-media", "inspect-input", "prepare-narration", "pin-input", "bringup", "plan", "status", "play", "capture", "fixture"))
     parser.add_argument("--iso", type=Path, default=DEFAULT_ISO)
     parser.add_argument("--seconds", type=int, default=20, choices=range(1, 121), metavar="1..120")
     parser.add_argument("--rounds", type=int, default=1, choices=range(1, 17), metavar="1..16")
@@ -456,6 +456,15 @@ def main() -> int:
             return pin_input(args.iso.resolve())
         if args.action == "inspect-media":
             return inspect_media(args.iso.resolve())
+        if args.action == "inspect-input":
+            require_framework()
+            pinned_input(args.iso.resolve())
+            from controller_input import inspect
+            report = inspect(ROOT, FRAMEWORK, DATA / "titles" / DISC_ID / "decrypted/EBOOT.elf",
+                             read_json(TITLE)["executable"]["base"], INPUT_PIN)
+            print(f"Controller imports: {len(report['imports'])}; direct callers: {len(report['calls'])}.")
+            print("Private census: local/controller-input-census.json; camera/aim ownership not yet established.")
+            return 0
         if args.action == "prepare-narration":
             require_framework()
             pin = pinned_input(args.iso.resolve())

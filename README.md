@@ -98,12 +98,19 @@ python tools/recomp.py setup
 python tools/recomp.py pin-input --iso 'D:\Games\Undead Knights (USA).iso'
 python tools/recomp.py bringup --iso 'D:\Games\Undead Knights (USA).iso'
 python tools/recomp.py prepare-narration --iso 'D:\Games\Undead Knights (USA).iso'
+python tools/recomp.py inspect-input --iso 'D:\Games\Undead Knights (USA).iso'
 python tools/recomp.py play --iso 'D:\Games\Undead Knights (USA).iso'
 ```
 
 A bounded bring-up can end as `LAUNCH_TIMEOUT_PRESENTING`: inspect its report;
 that result is neither a build failure nor proof of gameplay. Original-narration
 comparison is available through the developer `--narration-timing original` option.
+
+`inspect-input` verifies your input and records an ignored original-controller
+import/call census. Native tests exercise production remapping, proportional analog
+values and interface capture with synthetic input. These are investigation tools;
+they do not enable enhanced right-stick camera/aiming or establish game-owned
+aiming state. No game instructions or timing are changed by inspection.
 
 ## Credits and acknowledgements
 

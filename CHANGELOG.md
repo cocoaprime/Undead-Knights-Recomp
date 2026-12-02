@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add a read-only original controller-call census and native production-input
+  regression tests for remapped logical L, analog, D-pad and interface capture.
+
 - Context-sensitive right-stick camera/zombie aiming, internal rendering resolution
   and texture upscaling are planned; none is implemented or included in 0.1.2.
 

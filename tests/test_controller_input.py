@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Compile production Nakagawa input helpers against synthetic host states.
+
+CAM-06/07 supporting preflight, not game-owned camera/aim-state verification.
+Link-time optimization discards unused disk/platform code; no stub replaces it.
+"""
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import recomp
+from controller_input import direct_controller_calls
+
+
+class ControllerCensusTests(unittest.TestCase):
+    def test_calls_and_tail_jumps_only_in_executable_ranges(self):
+        base, stub, nid = 0x1000, 0x1080, 123
+        image = struct.pack("<IIII", (3 << 26) | (stub >> 2),
+                            (2 << 26) | (stub >> 2), 0, (3 << 26) | (stub >> 2))
+        report = direct_controller_calls(image, base, [(base, base + 12)], {stub: ("sceCtrl", nid)}, {nid: "syntheticCtrl"})
+        self.assertEqual([call["transfer"] for call in report["calls"]], ["call", "tail-jump"])
+        self.assertEqual([call["pc"] for call in report["calls"]], [base, base + 4])
+        for call in report["calls"]:
+            self.assertEqual(call["target"], stub)
+            self.assertEqual(call["import"]["name"], "syntheticCtrl")
+            self.assertEqual([row["pc"] for row in call["context"]], [base, base + 4, base + 8])
+
+    def test_jump_region_uses_pc_plus_four(self):
+        base, stub = 0x0FFFFFFC, 0x10000040
+        image = struct.pack("<I", (3 << 26) | ((stub >> 2) & 0x03FFFFFF))
+        report = direct_controller_calls(image, base, [(base, base + 4)], {stub: ("sceCtrl", 1)}, {})
+        self.assertEqual(report["calls"][0]["target"], stub)
+        self.assertEqual(report["calls"][0]["import"]["name"], "unknown")
+
+    def test_other_imports_and_indirect_calls_are_not_misclassified(self):
+        image = struct.pack("<II", (3 << 26) | (0x1080 >> 2), 0x0320F809)
+        report = direct_controller_calls(image, 0x1000, [(0x1000, 0x1008)],
+                                         {0x1080: ("otherLibrary", 1), 0x1090: ("sceCtrl", 2)}, {})
+        self.assertEqual(report["calls"], [])
+        self.assertEqual(len(report["imports"]), 1)
+
+    def test_invalid_or_overlapping_code_spans_refused(self):
+        for spans in ([(0x1001, 0x1008)], [(0x1000, 0x100C)], [(0x1000, 0x1008), (0x1004, 0x1008)]):
+            with self.subTest(spans=spans), self.assertRaises(ValueError):
+                direct_controller_calls(bytes(8), 0x1000, spans, {}, {})
+        with self.assertRaises(ValueError):
+            direct_controller_calls(bytes(8), 0xFFFFFFFC, [], {}, {})
+
+
+class ControllerInputTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        recomp.require_framework()
+        environment = recomp.environment()
+        compiler = shutil.which("gcc", path=environment["PATH"])
+        if compiler is None:
+            raise RuntimeError("Native input tests require the pinned GCC prerequisites")
+        temporary_root = ROOT / "build/tmp"
+        temporary_root.mkdir(parents=True, exist_ok=True)
+        temporary = tempfile.TemporaryDirectory(dir=temporary_root, prefix="controller-test-")
+        cls.addClassCleanup(temporary.cleanup)
+        cls.executable = Path(temporary.name) / "controller-input.exe"
+        source = recomp.FRAMEWORK / "src/core"
+        build = subprocess.run([compiler, "-std=c11", "-O2", "-flto", "-Wall", "-Wextra", "-Werror",
+                                "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
+                                "-I", str(source), str(ROOT / "tests/controller_input.c"),
+                                str(source / "nk_input_profile.c"), "-o", str(cls.executable)],
+                               env=environment, capture_output=True, text=True, timeout=60)
+        if build.returncode:
+            raise RuntimeError("Production input harness failed to compile:\n" + build.stdout + build.stderr)
+        cls.environment = environment
+
+    def check_case(self, name):
+        result = subprocess.run([str(self.executable), name], env=self.environment,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("PASS " + name + ":", result.stdout)
+
+    def test_proportional_shared_analog_and_remapping(self):
+        self.check_case("analog")
+
+    def test_logical_l_uses_profile_not_a_physical_button(self):
+        self.check_case("logical-l")
+
+    def test_original_dpad_with_both_sticks(self):
+        self.check_case("dpad")
+
+    def test_existing_keyboard_and_mouse_axis_precedence(self):
+        self.check_case("arbitration")
+
+    def test_claimed_and_post_interface_input_release(self):
+        self.check_case("interface-gate")
+
+
+if __name__ == "__main__":
+    unittest.main()
