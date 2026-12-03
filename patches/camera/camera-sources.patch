@@ -1,0 +1,19 @@
+--- a/mk/runtime_sources.mk
++++ b/mk/runtime_sources.mk
+@@ -177,10 +177,16 @@
+               src/rt/gpu_sdl3vk/anime4k_pass.c \
+               src/core/nk_shared_helpers.c \
+               src/core/nk_input_profile.c \
++              src/rt/camera_controls.c \
++              src/rt/camera_bridge.c \
++              src/rt/camera_adapter.c \
+               src/core/nk_font.c \
+               src/core/nk_json.c \
+               $(RT_NK_UI_SRCS) \
+               $(PLAYER_PLATFORM_SRC)
++
++override CFLAGS += -Isrc/core
++override RECOMP_FLAGS += -Isrc/core
+ 
+ # Verify build (#1843): `make VERIFY=1 ...` compiles the sampled in-play checker (src/rt/verify.c)
+ # and its hooks into the runtime and the generated code, and links the reference interpreter

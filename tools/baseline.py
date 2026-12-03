@@ -116,7 +116,8 @@ def hardware() -> dict:
 
 def capture(iso: Path, run_id: str, headless: bool, seconds: int, save_profile: str | None = None,
             *, profile_graphics: bool = False, profile_timing: bool = False,
-            profile_dialogue: bool = False, narration_timing: str = "corrected") -> int:
+            profile_dialogue: bool = False, profile_controls: bool = False,
+            narration_timing: str = "corrected") -> int:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", run_id):
         raise ValueError("Use a 1..64 character run ID containing letters, digits, dot, underscore or hyphen")
     if save_profile is not None:
@@ -130,11 +131,11 @@ def capture(iso: Path, run_id: str, headless: bool, seconds: int, save_profile: 
     with context as memstick:
         folder.mkdir(parents=True, exist_ok=False)
         return _capture_run(command, env, package, folder, memstick, run_id, headless, seconds,
-                            save_profile, profile_graphics, profile_timing, profile_dialogue)
+                            save_profile, profile_graphics, profile_timing, profile_dialogue, profile_controls)
 
 
 def _capture_run(command, env, package, folder, memstick, run_id, headless, seconds, save_profile,
-                 profile_graphics=False, profile_timing=False, profile_dialogue=False):
+                 profile_graphics=False, profile_timing=False, profile_dialogue=False, profile_controls=False):
     # Capture a declared Original-mode environment, without inherited timing/cheat/debug overrides.
     owned = {"SR_SOURCE_COMMIT", "SR_MEMSTICK", "SR_USER_DATA_ROOT", "SR_UI_ROOT", "SR_DISC_ID",
              "SR_GAME_TITLE", "SR_BOOT_PATH", "SR_MODULE_DIR", "SR_FONTDIR", "SR_FPS_CAP", "SR_GPU_GE",
@@ -167,6 +168,13 @@ def _capture_run(command, env, package, folder, memstick, run_id, headless, seco
                 env.pop(name, None)
             env.update({"SR_SASLOG": "1", "SR_ATRACLOG": "1"})
         write_json(folder / "timing-probe.json", probe)
+    if profile_controls:
+        from controller_input import prepare_probe
+        probe_env, probe = prepare_probe(
+            r.ROOT, r.FRAMEWORK, r.DATA / "titles" / r.DISC_ID / "decrypted/EBOOT.elf",
+            r.read_json(r.TITLE)["executable"]["base"])
+        env.update(probe_env)
+        write_json(folder / "controller-probe.json", probe)
     if profile_graphics:
         # Keep profiling separate from cadence qualification. The fixture is game-derived
         # and remains under ignored local/evidence, for offline production GE replay.
@@ -193,8 +201,10 @@ def _capture_run(command, env, package, folder, memstick, run_id, headless, seco
         "format": "undead-knights-baseline-evidence-v1", "protocol": "UK-USA-1.0.0",
         "run_id": run_id, "tester": "Codex automated runtime" if headless else "human observation pending",
         "evidence_kind": "real-game runtime integration" if headless else "real-game capture awaiting human route notes",
-        "test_ids": ["DISC-01", "DISC-02", "DISC-03", "BASE-01", "BASE-02", "BASE-04"] + (["BASE-03"] if save_profile else []),
-        "route": ("R0 input-free startup subset" if headless else
+        "test_ids": (["DISC-01", "DISC-02", "DISC-03", "BASE-04", "CAM-06", "CAM-07"] if profile_controls else
+                     ["DISC-01", "DISC-02", "DISC-03", "BASE-01", "BASE-02", "BASE-04"] + (["BASE-03"] if save_profile else [])),
+        "route": ("CAM-06 original input/state ownership discovery; no enhancement" if profile_controls else
+                  "R0 input-free startup subset" if headless else
                   "R1 graphics diagnostic candidate; enter first level and exercise combat" if profile_graphics else
                   "R5 save/reload candidate; tester must record actual route" if save_profile else
                   "R1 proposed first level; tester must record actual route"),
@@ -205,6 +215,8 @@ def _capture_run(command, env, package, folder, memstick, run_id, headless, seco
         "save_backup": "save-before" if save_profile and before_saves else None,
         "input_script": "none" if headless else "manual; actual actions and timestamps must be supplied",
         "timing": "Original", "camera": "Original", "session": "Offline",
+        "controller_diagnostics": {"enabled": profile_controls,
+                                   "scope": "bounded original state/input observation; no runtime behavior change"},
         "narration_timing": {"mode": "corrected" if "SR_DATA_REWRITE_GUEST" in env else "original",
                              "stock_sha256": env.get("SR_DATA_REWRITE_STOCK_SHA256"),
                              "payload_sha256": env.get("SR_DATA_REWRITE_SHA256"),

@@ -3,6 +3,7 @@
  * No game addresses, game state, assets or substituted input implementation. */
 #include "nk_input_profile.h"
 #include "camera_controls.h"
+#include "camera_bridge.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -379,6 +380,54 @@ static int camera_gate(void) {
     return 0;
 }
 
+static int camera_bridge(void) {
+    UkCameraConfig config;
+    uk_camera_defaults(&config); config.enabled = true;
+    UkCameraHost host = {.epoch=1, .seconds=1, .focused=true, .connected=true, .lx=128, .ly=128};
+    nk_input_profile_init_default(&host.profile);
+    UkCameraBridge bridge = {0};
+    const uint32_t actor=123; /* synthetic identity, never a guest address */
+    uk_camera_bridge_begin(&bridge, actor);
+    CHECK(!uk_camera_bridge_query(&bridge,&config,&host,actor,0,false,NK_PSP_BTN_RIGHT_BIT,0));
+    host.axes[NK_HOST_AXIS_RIGHTX]=16384; host.epoch++; host.seconds+=1.0/60;
+    uk_camera_bridge_begin(&bridge,actor);
+    CHECK(uk_camera_bridge_query(&bridge,&config,&host,actor,0,false,NK_PSP_BTN_RIGHT_BIT,0));
+    float weight=uk_camera_bridge_weight(&bridge,&host,actor,true);
+    CHECK(weight>0 && weight<0.5f); /* Analog response, not digital full speed. */
+    CHECK(!uk_camera_bridge_query(&bridge,&config,&host,actor,0,false,NK_PSP_BTN_LEFT_BIT,0));
+    CHECK(weight==uk_camera_bridge_weight(&bridge,&host,actor,true)); /* Multiple queries integrate once. */
+    CHECK(!uk_camera_bridge_query(&bridge,&config,&host,actor+1,0,false,NK_PSP_BTN_RIGHT_BIT,0));
+    CHECK(uk_camera_bridge_query(&bridge,&config,&host,actor,0,false,NK_PSP_BTN_UP_BIT,7)==7);
+    host.epoch++; host.seconds+=1.0/60;
+    uk_camera_bridge_begin(&bridge,actor);
+    CHECK(!uk_camera_bridge_query(&bridge,&config,&host,actor,NK_PSP_BTN_LEFT_BIT,false,NK_PSP_BTN_RIGHT_BIT,0));
+    CHECK(uk_camera_bridge_query(&bridge,&config,&host,actor,NK_PSP_BTN_LEFT_BIT,false,NK_PSP_BTN_LEFT_BIT,1));
+    CHECK(uk_camera_bridge_weight(&bridge,&host,actor,true)==1); /* Original D-pad keeps exact speed. */
+    host.epoch++; host.seconds+=1.0/60;
+    uk_camera_bridge_begin(&bridge,actor);
+    CHECK(!uk_camera_bridge_query(&bridge,&config,&host,actor,NK_PSP_BTN_LTRIGGER_BIT,false,NK_PSP_BTN_RIGHT_BIT,0));
+    CHECK(bridge.output.lx==128 && !bridge.output.right_owns_analog); /* Original aim untouched. */
+    host.epoch++; host.seconds+=1.0/60; host.claimed=true;
+    uk_camera_bridge_begin(&bridge,actor);
+    CHECK(!uk_camera_bridge_query(&bridge,&config,&host,actor,0,false,NK_PSP_BTN_RIGHT_BIT,0));
+    CHECK(bridge.state.wait_for_neutral && uk_camera_bridge_weight(&bridge,&host,actor,true)==0);
+    host.epoch++; host.seconds+=1.0/60; host.claimed=false;
+    uk_camera_bridge_begin(&bridge,actor+1); /* Loading must not bypass capture rearm. */
+    CHECK(!uk_camera_bridge_query(&bridge,&config,&host,actor+1,0,false,NK_PSP_BTN_RIGHT_BIT,0));
+    host.epoch++; host.seconds+=1.0/60; host.axes[NK_HOST_AXIS_RIGHTX]=0;
+    uk_camera_bridge_begin(&bridge,actor+1);
+    CHECK(!uk_camera_bridge_query(&bridge,&config,&host,actor+1,0,false,NK_PSP_BTN_RIGHT_BIT,0));
+    host.epoch++; host.seconds+=1.0/60; host.axes[NK_HOST_AXIS_RIGHTX]=32767;
+    uk_camera_bridge_begin(&bridge,actor+1);
+    CHECK(uk_camera_bridge_query(&bridge,&config,&host,actor+1,0,false,NK_PSP_BTN_RIGHT_BIT,0));
+    host.epoch++; host.focused=false;
+    CHECK(uk_camera_bridge_weight(&bridge,&host,actor+1,true)==0); /* Capture mid-invocation. */
+    config.enabled=false;
+    CHECK(!uk_camera_bridge_query(&bridge,&config,&host,actor+1,0,false,NK_PSP_BTN_RIGHT_BIT,0));
+    puts("PASS camera-bridge: scoped analog camera, D-pad authority, original aim and capture rearm");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     if (!strcmp(argv[1], "analog")) return analog();
@@ -393,5 +442,6 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "camera-config")) return camera_config();
     if (!strcmp(argv[1], "camera-remap")) return camera_remap();
     if (!strcmp(argv[1], "camera-gate")) return camera_gate();
+    if (!strcmp(argv[1], "camera-bridge")) return camera_bridge();
     return 2;
 }

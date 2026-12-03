@@ -1,0 +1,37 @@
+{
+  "framework_revision": "94b7a92005177c78207f43b839ea65a891b9670c",
+  "patches": [
+    {
+      "source": "tools/codegen.py",
+      "patch": "camera-codegen.patch",
+      "base_sha256": "53eb3f21e64532eb5e04267b1d6a72f013bcb68380ea95dc662c49b7efdad754",
+      "result_sha256": "fad53e19c53219b9ce015ed4ea1d499d5c1c2ab9261e508d865d6bb164a2e4de",
+      "patch_sha256": "0e7d67e0a57900429bf8bd548f217949aa29a040f35b1824dcd6b4fcbbd023db",
+      "purpose": "Opt-in original-image-bound camera hooks before generated chunk partition; ordinary emission unchanged."
+    },
+    {
+      "source": "mk/runtime_sources.mk",
+      "patch": "camera-sources.patch",
+      "base_sha256": "3863974e399495b6b97925d17d4d9f4b051a0f26f70a5edfe588869741cdbf08",
+      "result_sha256": "91f13bcd85b4875bc3e0ef2852365721bca512904fa4d32591ade7fc5cbfe2a6",
+      "patch_sha256": "4b7da9cc33c824d3390259175785e1569065c196203f62f535286023010471db",
+      "purpose": "Link maintained camera core and title bridge in isolated candidate only."
+    },
+    {
+      "source": "src/rt/gpu_sdl3vk/sdl3vk.c",
+      "patch": "camera-snapshot.patch",
+      "base_sha256": "8461c65722c985895ab59015c701a7845addb2148376f8948a3bc2ce9642ddf5",
+      "result_sha256": "d14e02eb0a35a5da54b3b0b661fbb2c55eb55f20d8e75075da8781fc3423325f",
+      "patch_sha256": "174d5c0cedc7456122b8123634725a16eb5272d1e95c2f71fb138f735146e9b6",
+      "purpose": "Read host axes from original poll after UI gate; capture resets response and requires neutral rearm."
+    },
+    {
+      "source": "tools/nk_core/package_cache.py",
+      "patch": "camera-cache.patch",
+      "base_sha256": "722c34fdc8bdc3ae8335d59f255c5434f02f3f8a6c9076dfbab6dcbc8aecadec",
+      "result_sha256": "585ddd7d0c844014ca20bd4a2a7bf0fef89e3e51074b477c20d75328a64508d5",
+      "patch_sha256": "80e668fc8fb93275aec0aefab5c22301ef39e803cbec3b48496a5d6f9c80a5ee",
+      "purpose": "Bind private original-camera contract and maintained generator module into both planner/CLI AOT cache keys; original keys unchanged."
+    }
+  ]
+}

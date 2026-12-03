@@ -5,6 +5,8 @@ CAM-06/07 supporting preflight, not game-owned camera/aim-state verification.
 Link-time optimization discards unused disk/platform code; no stub replaces it.
 """
 from pathlib import Path
+import copy
+import hashlib
 import shutil
 import struct
 import subprocess
@@ -15,10 +17,29 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import recomp
-from controller_input import direct_controller_calls
+from controller_input import direct_controller_calls, validate_probe
 
 
 class ControllerCensusTests(unittest.TestCase):
+    def test_state_probe_identity_signatures_and_context_are_bounded(self):
+        image, elf = bytes(16), b"synthetic executable"
+        config = {"format": "undead-knights-controller-probe-v1",
+                  "elf_sha256": hashlib.sha256(elf).hexdigest(),
+                  "image_sha256": hashlib.sha256(image).hexdigest(), "image_base": 0x1000,
+                  "signatures": [{"pc": 0x1000, "word": 0}],
+                  "store_context": {"pc": 0x1000, "register": 4, "offset": -560, "words": 6}}
+        self.assertEqual(validate_probe(config, elf, image, 0x1000), config)
+        for field, value in (("pc",0x1004), ("register",32), ("register",True),
+                             ("offset",-65540), ("offset",1), ("words",0), ("words",33)):
+            bad = copy.deepcopy(config); bad["store_context"][field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                validate_probe(bad, elf, image, 0x1000)
+        for bad_elf,bad_image,bad_base in ((b"changed",image,0x1000),(elf,bytes([1])+image[1:],0x1000),(elf,image,0x2000)):
+            with self.assertRaises(ValueError):validate_probe(config,bad_elf,bad_image,bad_base)
+        for field,value in (("signatures",[]),("signatures",[None]),("store_context",None)):
+            bad=copy.deepcopy(config);bad[field]=value
+            with self.assertRaises(ValueError):validate_probe(bad,elf,image,0x1000)
+
     def test_calls_and_tail_jumps_only_in_executable_ranges(self):
         base, stub, nid = 0x1000, 0x1080, 123
         image = struct.pack("<IIII", (3 << 26) | (stub >> 2),
@@ -71,6 +92,7 @@ class ControllerInputTests(unittest.TestCase):
                                 "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                                 "-I", str(source), "-I", str(ROOT / "runtime"),
                                 str(ROOT / "tests/controller_input.c"), str(ROOT / "runtime/camera_controls.c"),
+                                str(ROOT / "runtime/camera_bridge.c"),
                                 str(source / "nk_input_profile.c"), "-lm", "-o", str(cls.executable)],
                                env=environment, capture_output=True, text=True, timeout=60)
         if build.returncode:
@@ -118,6 +140,9 @@ class ControllerInputTests(unittest.TestCase):
 
     def test_router_consumes_original_post_interface_gate_actions(self):
         self.check_case("camera-gate")
+
+    def test_scoped_camera_bridge_digital_authority_and_capture_rearm(self):
+        self.check_case("camera-bridge")
 
 
 if __name__ == "__main__":

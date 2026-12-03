@@ -2,16 +2,25 @@
 
 ## Unreleased
 
+- Add an isolated opt-in normal-camera test adapter using original direction
+  queries, inversion and proportional native deltas. Keep D-pad priority and
+  neutral rearming after capture/focus loss/disconnect. Fixed test defaults only;
+  right-stick zombie aim, ESC settings and actual gameplay qualification remain
+  pending. Existing packages and releases are unchanged.
+- Bind the adapter's private original-instruction contract and maintained generator
+  to AOT/native cache identities; retain failed build evidence during development.
+
 - Implement the native camera/aim response and context-routing core with calibrated
   radial response, independent aiming sensitivity, time-based camera smoothing,
   original-input priority and ownership-transition resets. Game activation and
-  ESC settings integration are still pending; this is not playable enhancement yet.
+  ESC settings integration are still pending; the normal-camera adapter is a
+  separate test increment rather than the completed camera/aim feature.
 
 - Add a read-only original controller-call census and native production-input
   regression tests for remapped logical L, analog, D-pad and interface capture.
 
-- Context-sensitive right-stick camera/zombie aiming, internal rendering resolution
-  and texture upscaling are planned; none is implemented or included in 0.1.2.
+- Full context-sensitive right-stick zombie aiming, internal rendering resolution
+  and texture upscaling remain planned; none is included in 0.1.2.
 
 ## 0.1.2 - 2026-12-02 (experimental)
 

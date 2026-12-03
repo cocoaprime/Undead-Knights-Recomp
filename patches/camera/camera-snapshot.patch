@@ -1,0 +1,53 @@
+--- a/src/rt/gpu_sdl3vk/sdl3vk.c
++++ b/src/rt/gpu_sdl3vk/sdl3vk.c
+@@ -31,6 +31,7 @@
+ #include "../videorec.h"
+ #include "../recomp.h"   /* sr_parse_display_bounds, sr_pick_display */
+ #include "../sr_coro.h"
++#include "../camera_adapter.h"
+ 
+ #include <SDL3/SDL.h>
+ #include <SDL3/SDL_vulkan.h>
+@@ -1851,6 +1852,8 @@
+ }
+ 
+ static void poll_input_on_this_stack(void *arg) {
++    static uint64_t uk_epoch;
++    UkCameraHost uk_host = {0};
+     int *quit = (int *)arg;
+     SDL_Event ev;
+     while (SDL_PollEvent(&ev)) {
+@@ -2004,6 +2007,7 @@
+         for (int i = 0; i < NK_HOST_AXIS_COUNT; i++) {
+             host_axes[i] = SDL_GetGamepadAxis(s_pad, (SDL_GamepadAxis)i);
+         }
++        memcpy(uk_host.axes, host_axes, sizeof(uk_host.axes));
+         uint32_t pad_buttons = 0;
+         const NkInputProfile *prof = padscript_active() ? NULL : sdl3vk_get_input_profile();
+         sdl3vk_map_gamepad(prof, host_buttons, host_axes, &pad_buttons, &lx, &ly);
+@@ -2038,6 +2042,17 @@
+     nk_input_gate_apply(&s_gate, &b, &s_button_pulse, &lx, &ly);
+     nk_input_gate_apply(&s_gate, NULL, &s_pad_pulse, NULL, NULL);
+     uint32_t published = b | s_button_pulse;
++    const NkInputProfile *uk_profile = sdl3vk_get_input_profile();
++    if (uk_profile) uk_host.profile = *uk_profile;
++    else nk_input_profile_init_default(&uk_host.profile);
++    uk_host.epoch = ++uk_epoch;
++    uk_host.seconds = (double)SDL_GetTicksNS() / 1000000000.0;
++    uk_host.buttons = published; uk_host.lx = lx; uk_host.ly = ly;
++    uk_host.connected = s_pad != NULL;
++    uk_host.focused = s_win && (SDL_GetWindowFlags(s_win) & SDL_WINDOW_INPUT_FOCUS);
++    uk_host.claimed = s_claim_sink != NULL || s_text_claim;
++    uk_host.scripted = padscript_active();
++    uk_camera_host_publish(&uk_host);
+     if (getenv("SR_INLOG")) {
+         static uint32_t previous_published;
+         if (published != previous_published)
+@@ -2099,6 +2114,7 @@
+ 
+ void sdl3vk_set_input_claim(Sdl3VkInputSink sink, void *user) {
+     if (sink) {
++        uk_camera_host_claim();
+         if (!s_claim_sink) {
+             nk_input_gate_claim(&s_gate);
+             s_claim_saved_pulse = s_button_pulse;

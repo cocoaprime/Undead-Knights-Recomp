@@ -426,6 +426,8 @@ def main() -> int:
                         help="Capture only: input-bound game clock watches, profiles and private audio WAV; no rate change")
     parser.add_argument("--profile-dialogue", action="store_true",
                         help="Capture only: clock/audio WAV and SAS/ATRAC dialogue trace, without whole-program profiling")
+    parser.add_argument("--profile-controls", action="store_true",
+                        help="Capture only: input-bound original state/input diagnostics; no camera activation")
     parser.add_argument("--narration-timing", choices=("original", "corrected"), default=None,
                         help="Play/capture only: corrected narration cadence (default), or original for a clean-launch comparison")
     args = parser.parse_args()
@@ -437,6 +439,8 @@ def main() -> int:
         parser.error("--profile-timing is available for capture only")
     if args.profile_dialogue and args.action != "capture":
         parser.error("--profile-dialogue is available for capture only")
+    if args.profile_controls and (args.action != "capture" or args.headless or args.profile_graphics or args.profile_timing or args.profile_dialogue):
+        parser.error("--profile-controls requires a separate interactive capture")
     if args.profile_dialogue and args.profile_timing:
         parser.error("Choose --profile-dialogue or --profile-timing for this capture")
     if args.narration_timing and args.action not in ("play", "capture"):
@@ -486,6 +490,7 @@ def main() -> int:
             return capture(args.iso.resolve(), args.run_id, args.headless, args.seconds,
                            args.save_profile, profile_graphics=args.profile_graphics,
                            profile_timing=args.profile_timing, profile_dialogue=args.profile_dialogue,
+                           profile_controls=args.profile_controls,
                            narration_timing=args.narration_timing or "corrected")
         if args.action == "fixture":
             if not args.run_id:

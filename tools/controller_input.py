@@ -75,3 +75,46 @@ def inspect(root: Path, framework: Path, elf_path: Path, base: int, input_pin: P
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
+
+
+def validate_probe(config: dict, elf_bytes: bytes, image: bytes, base: int) -> dict:
+    """Validate a private observation contract; never install a guest hook."""
+    if not isinstance(config, dict) or config.get("format") != "undead-knights-controller-probe-v1":
+        raise ValueError("Unknown controller probe format")
+    if config.get("elf_sha256") != hashlib.sha256(elf_bytes).hexdigest():
+        raise ValueError("Controller probe executable identity mismatch")
+    if config.get("image_sha256") != hashlib.sha256(image).hexdigest() or config.get("image_base") != base:
+        raise ValueError("Controller probe relocated image identity mismatch")
+    signatures = config.get("signatures")
+    if not isinstance(signatures, list) or not 1 <= len(signatures) <= 32:
+        raise ValueError("Controller probe requires bounded original instruction signatures")
+    for signature in signatures:
+        if not isinstance(signature, dict):
+            raise ValueError("Invalid controller probe instruction signature")
+        pc, word = signature.get("pc"), signature.get("word")
+        if (type(pc) is not int or type(word) is not int or pc % 4
+                or not base <= pc <= base + len(image) - 4 or not 0 <= word <= 0xFFFFFFFF
+                or struct.unpack_from("<I", image, pc-base)[0] != word):
+            raise ValueError("Controller probe instruction signature mismatch")
+    context = config.get("store_context", {})
+    if (not isinstance(context, dict) or type(context.get("pc")) is not int or context["pc"] not in [s["pc"] for s in signatures]
+            or type(context.get("register")) is not int or not 0 <= context["register"] < 32
+            or type(context.get("offset")) is not int or not -65536 <= context["offset"] <= 65536
+            or context["offset"] % 4 or type(context.get("words")) is not int
+            or not 1 <= context["words"] <= 32):
+        raise ValueError("Controller probe context must be bounded and instruction-bound")
+    return config
+
+
+def prepare_probe(root: Path, framework: Path, elf_path: Path, base: int) -> tuple[dict, dict]:
+    sys.path.insert(0, str(framework / "tools"))
+    from prxload import Prx
+    config = json.loads((root / "local/camera-probe-sites.json").read_text())
+    elf_bytes = elf_path.read_bytes()
+    loaded = Prx(elf_bytes, base)
+    loaded.relocate()
+    validate_probe(config, elf_bytes, bytes(loaded.mem), base)
+    context = config["store_context"]
+    return {"SR_INLOG": "1", "SR_STORE_CONTEXT_PC": hex(context["pc"]),
+            "SR_STORE_CONTEXT_LIMIT": "1024",
+            "SR_STORE_CONTEXT_MEM": f"{context['register']},{context['offset']},{context['words']}"}, config

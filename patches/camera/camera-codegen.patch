@@ -1,0 +1,19 @@
+--- a/tools/codegen.py
++++ b/tools/codegen.py
+@@ -8127,6 +8127,16 @@
+             sys.stderr.write(f"codegen: {exc}\n")
+             return 2
+ 
++    # Project-owned optional camera adapter; absent contract leaves emission unchanged.
++    if os.environ.get("UK_CAMERA_CONTRACT"):
++        from camera_codegen import apply_camera_hooks
++        try:
++            func_texts = apply_camera_hooks(func_texts, elf, elf_path, emitted,
++                                           resume_owners, os.environ["UK_CAMERA_CONTRACT"])
++        except (ValueError, OSError) as exc:
++            sys.stderr.write(f"codegen: camera adapter refused: {exc}\n")
++            return 2
++
+     # Deterministic size-aware partition: emitted function order is kept, and a chunk
+     # closes when the next function would take it past the byte budget (the function
+     # count still bounds a chunk of tiny functions). Without a byte budget, the count alone.

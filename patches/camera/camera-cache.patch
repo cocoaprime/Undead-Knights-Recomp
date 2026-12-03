@@ -1,0 +1,14 @@
+--- a/tools/nk_core/package_cache.py
++++ b/tools/nk_core/package_cache.py
+@@ -1459,6 +1459,11 @@
+         env, "ENHANCEMENT_PACKAGE", "--enhancement-package"
+     )
+     pkg_raw = package_location[1] if package_location else ""
++    if env.get("UK_CAMERA_CONTRACT"):
++        if pkg_raw:
++            raise PackageCacheError("camera candidate cannot mix enhancement packages")
++        from camera_codegen import cache_options
++        return cache_options(env)
+     if not pkg_raw:
+         return {}
+     import enhancement_package

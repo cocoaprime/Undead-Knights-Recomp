@@ -112,12 +112,38 @@ values and interface capture with synthetic input. These are investigation tools
 they do not enable enhanced right-stick camera/aiming or establish game-owned
 aiming state. No game instructions or timing are changed by inspection.
 
-Camera development now includes a tested native response/router in
-`runtime/camera_controls.c`. It is disabled and has no game adapter yet. The next
-step is to verify the original zombie-aim context and connect intent to the
-original D-pad camera consumer. The existing game and published 0.1.2 installer
-retain their current controls. Focused checks: `python -m unittest discover -s
-tests -p test_controller_input.py -v` (native GCC prerequisites required).
+Camera development includes a native response/router and a separate opt-in
+**normal-camera test candidate**. Maintained hooks feed the original camera's
+direction queries and proportionally scale its native angle deltas, retaining
+inversion, restrictions and timing. They never add global D-pad menu input.
+Original D-pad input takes priority on each camera axis. Right-stick camera input
+is suspended while logical L is held; **right-stick zombie aiming is still pending**.
+L-plus-left-stick aiming remains original. Capture, focus loss and disconnect
+clear the enhancement and require returning the right stick to neutral.
+
+The candidate uses fixed test defaults (15% radial dead zone, exponent 1.6,
+sensitivity 1, 40 ms smoothing); ESC controls/persistence and gameplay qualification
+remain pending. If the original analog mapping uses the enhancement's axes, the
+enhancement yields to it. The published 0.1.2 installer and working package retain
+their current controls; this candidate is not installed or released.
+
+Developer commands, with the pinned prerequisites and locally verified private
+original-input contract already prepared:
+
+```powershell
+python -m unittest discover -s tests -p test_controller_input.py -v
+python -m unittest discover -s tests -p test_camera_candidate.py -v
+python tools/camera_candidate.py build
+python tools/camera_candidate.py smoke
+python tools/camera_candidate.py play
+```
+
+Builds go to `build/camera-candidate`; test saves/settings use a disposable
+`camera-normal` profile. Missing/mismatched private contract or changed source
+refuses activation: establish the original state/consumer evidence and rebuild.
+`capture --profile-controls` records bounded, read-only original state/input
+diagnostics when its private probe contract is present. Neither those traces nor
+passing synthetic tests replace observed camera/aim transitions in gameplay.
 
 ## Credits and acknowledgements
 
