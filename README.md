@@ -117,8 +117,8 @@ Camera development includes a native response/router and a separate opt-in
 direction queries and proportionally scale its native angle deltas, retaining
 inversion, restrictions and timing. They never add global D-pad menu input.
 Original D-pad input takes priority on each camera axis. Right-stick camera input
-is suspended while logical L is held; **right-stick zombie aiming is still pending**.
-L-plus-left-stick aiming remains original. Capture, focus loss and disconnect
+is suspended while logical R is held; **right-stick zombie aiming is still pending**.
+R-plus-left-stick aiming remains original. Capture, focus loss and disconnect
 clear the enhancement and require returning the right stick to neutral.
 
 The candidate uses fixed test defaults (15% radial dead zone, exponent 1.6,

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Normal-camera adapter increment. Zombie aim remains original until its actual
- * game-owned state is established. Logical L conservatively suspends camera. */
+ * game-owned state is established. Logical R conservatively suspends camera. */
 #include "camera_bridge.h"
 #include <math.h>
 

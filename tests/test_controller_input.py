@@ -111,6 +111,9 @@ class ControllerInputTests(unittest.TestCase):
     def test_logical_l_uses_profile_not_a_physical_button(self):
         self.check_case("logical-l")
 
+    def test_logical_r_uses_profile_not_a_physical_button(self):
+        self.check_case("logical-r")
+
     def test_original_dpad_with_both_sticks(self):
         self.check_case("dpad")
 
@@ -126,6 +129,9 @@ class ControllerInputTests(unittest.TestCase):
     def test_aim_requires_explicit_context_and_whole_pair_priority(self):
         self.check_case("aim-routing")
 
+    def test_r_guidance_keeps_l_distinct_and_preserves_neutral_fallback(self):
+        self.check_case("camera-shoulders")
+
     def test_role_and_input_ownership_transitions(self):
         self.check_case("camera-transitions")
 
@@ -135,7 +141,7 @@ class ControllerInputTests(unittest.TestCase):
     def test_invalid_settings_and_calibrated_neutral(self):
         self.check_case("camera-config")
 
-    def test_remapped_logical_l_and_original_axis_ownership(self):
+    def test_remapped_logical_r_and_original_axis_ownership(self):
         self.check_case("camera-remap")
 
     def test_router_consumes_original_post_interface_gate_actions(self):

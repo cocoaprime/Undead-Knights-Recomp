@@ -2,7 +2,7 @@
 """Build/check a separate opt-in NORMAL-camera candidate; no release promotion.
 
 The private contract must come from the verified original executable and source
-analysis. This increment deliberately retains original L+left-stick zombie aim.
+analysis. This increment deliberately retains original R+left-stick zombie aim.
 """
 from __future__ import annotations
 import argparse
@@ -186,7 +186,7 @@ def launch(smoke=False):
     run_path=folder/"run.json"
     run_path.write_text(json.dumps(record,indent=2)+"\n",encoding="utf-8")
     (BASE/"latest-run.json").write_text(json.dumps({"evidence":str(folder)},indent=2)+"\n",encoding="utf-8")
-    print("Normal-camera TEST candidate; L+left aiming remains original. Log: " + str(log_path), flush=True)
+    print("Normal-camera TEST candidate; R+left aiming remains original. Log: " + str(log_path), flush=True)
     returncode = 1
     try:
         with log_path.open("w", encoding="utf-8") as log:

@@ -4,7 +4,7 @@
 
 #include "nk_input_profile.h"
 
-/* Game-owned context must come from a verified adapter. Logical L alone is
+/* Game-owned context must come from a verified adapter. Logical R alone is
  * insufficient. This core never reads guest addresses or writes a view matrix. */
 typedef enum UkStickRole {
     UK_STICK_IDLE, UK_STICK_CAMERA, UK_STICK_AIM, UK_STICK_CAPTURED

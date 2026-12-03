@@ -115,11 +115,11 @@ void uk_camera_route(const UkCameraConfig *requested, UkCameraState *state,
         return;
     }
     if (neutral) state->wait_for_neutral = false;
-    const bool logical_l = (input->buttons & NK_PSP_BTN_LTRIGGER_BIT) != 0;
+    const bool logical_r = (input->buttons & NK_PSP_BTN_RTRIGGER_BIT) != 0;
     UkStickRole role = UK_STICK_IDLE;
     if (!axes_owned_by_original(&config, input->profile) && !state->wait_for_neutral) {
-        if (logical_l && input->zombie_aim) role = UK_STICK_AIM;
-        else if (!logical_l && !input->zombie_aim && input->camera_allowed) role = UK_STICK_CAMERA;
+        if (logical_r && input->zombie_aim) role = UK_STICK_AIM;
+        else if (!logical_r && !input->zombie_aim && input->camera_allowed) role = UK_STICK_CAMERA;
     }
     if (role != state->role || neutral) {
         state->velocity_x = state->velocity_y = 0;

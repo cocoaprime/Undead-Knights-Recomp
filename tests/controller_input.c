@@ -71,6 +71,34 @@ static int logical_l(void) {
     return 0;
 }
 
+static int logical_r(void) {
+    NkInputProfile profile;
+    bool buttons[NK_HOST_BUTTON_COUNT] = {false};
+    int16_t axes[NK_HOST_AXIS_COUNT] = {0};
+    bool keys[NK_HOST_KEY_LIMIT] = {false};
+    nk_input_profile_init_default(&profile);
+    buttons[NK_HOST_BUTTON_RIGHT_SHOULDER] = true;
+    CHECK(nk_input_profile_eval_buttons(&profile, buttons, axes) & NK_PSP_BTN_RTRIGGER_BIT);
+    buttons[NK_HOST_BUTTON_RIGHT_SHOULDER] = false;
+    axes[NK_HOST_AXIS_RIGHT_TRIGGER] = profile.trigger_threshold;
+    CHECK(!(nk_input_profile_eval_buttons(&profile, buttons, axes) & NK_PSP_BTN_RTRIGGER_BIT));
+    axes[NK_HOST_AXIS_RIGHT_TRIGGER]++;
+    CHECK(nk_input_profile_eval_buttons(&profile, buttons, axes) & NK_PSP_BTN_RTRIGGER_BIT);
+    axes[NK_HOST_AXIS_RIGHT_TRIGGER] = 0;
+    profile.psp_buttons[NK_PSP_BTN_RTRIGGER].primary.type = NK_BINDING_HOST_BUTTON;
+    profile.psp_buttons[NK_PSP_BTN_RTRIGGER].primary.index = NK_HOST_BUTTON_EAST;
+    profile.psp_buttons[NK_PSP_BTN_RTRIGGER].secondary.type = NK_BINDING_NONE;
+    buttons[NK_HOST_BUTTON_RIGHT_SHOULDER] = true;
+    CHECK(!(nk_input_profile_eval_buttons(&profile, buttons, axes) & NK_PSP_BTN_RTRIGGER_BIT));
+    buttons[NK_HOST_BUTTON_EAST] = true;
+    CHECK(nk_input_profile_eval_buttons(&profile, buttons, axes) & NK_PSP_BTN_RTRIGGER_BIT);
+    profile.psp_keys[NK_PSP_BTN_RTRIGGER].primary = nk_host_key_from_name("q");
+    keys[profile.psp_keys[NK_PSP_BTN_RTRIGGER].primary] = true;
+    CHECK(nk_input_profile_eval_keys(&profile, keys, NK_HOST_KEY_LIMIT) & NK_PSP_BTN_RTRIGGER_BIT);
+    puts("PASS logical-r: shoulder/trigger defaults; remapped button and keyboard action");
+    return 0;
+}
+
 static int dpad(void) {
     NkInputProfile profile;
     bool buttons[NK_HOST_BUTTON_COUNT] = {false};
@@ -194,7 +222,7 @@ static int aim_routing(void) {
     UkCameraInput input = camera_input(&profile, axes);
     UkCameraConfig config; uk_camera_defaults(&config); config.enabled = true;
     UkCameraState state = {0}; UkCameraOutput output;
-    input.buttons = NK_PSP_BTN_LTRIGGER_BIT;
+    input.buttons = NK_PSP_BTN_RTRIGGER_BIT;
     axes[NK_HOST_AXIS_RIGHTX] = 32767;
     uk_camera_route(&config, &state, &input, 1.0/60, &output);
     CHECK(output.role == UK_STICK_IDLE && !output.camera_dpad && output.lx == input.lx);
@@ -218,7 +246,34 @@ static int aim_routing(void) {
     input.buttons = 0; axes[NK_HOST_AXIS_RIGHTX] = 32767;
     uk_camera_route(&config, &state, &input, 1.0/60, &output);
     CHECK(output.role == UK_STICK_IDLE && !output.right_owns_analog && !output.camera_dpad);
-    puts("PASS aim-routing: explicit aim context plus logical L required; right owns pair; neutral restores original");
+    puts("PASS aim-routing: explicit aim context plus logical R required; right owns pair; neutral restores original");
+    return 0;
+}
+
+static int camera_shoulders(void) {
+    NkInputProfile profile; int16_t axes[NK_HOST_AXIS_COUNT] = {0};
+    UkCameraInput input = camera_input(&profile, axes);
+    UkCameraConfig config; uk_camera_defaults(&config); config.enabled = true;
+    UkCameraState state = {0}; UkCameraOutput output;
+    axes[NK_HOST_AXIS_RIGHTX] = 32767;
+    input.buttons = NK_PSP_BTN_LTRIGGER_BIT;
+    uk_camera_route(&config,&state,&input,1.0/60,&output);
+    CHECK(output.role == UK_STICK_CAMERA && output.camera_x > 0 && !output.right_owns_analog);
+    CHECK(output.buttons == input.buttons && output.lx == input.lx && output.ly == input.ly);
+    input.zombie_aim = true;
+    uk_camera_route(&config,&state,&input,1.0/60,&output);
+    CHECK(!output.right_owns_analog && !output.camera_dpad); /* L is never guidance. */
+    input.buttons |= NK_PSP_BTN_RTRIGGER_BIT;
+    uk_camera_route(&config,&state,&input,1.0/60,&output);
+    CHECK(output.role == UK_STICK_AIM && output.right_owns_analog && !output.camera_dpad);
+    axes[NK_HOST_AXIS_RIGHTX] = 0;
+    uk_camera_route(&config,&state,&input,1.0/60,&output);
+    CHECK(!output.right_owns_analog && output.lx == input.lx && output.ly == input.ly);
+    input.buttons = NK_PSP_BTN_LTRIGGER_BIT; input.zombie_aim = false;
+    axes[NK_HOST_AXIS_RIGHTX] = 32767;
+    uk_camera_route(&config,&state,&input,1.0/60,&output);
+    CHECK(output.role == UK_STICK_CAMERA && output.camera_x > 0 && !output.right_owns_analog);
+    puts("PASS camera-shoulders: R plus actual aim required; L preserved, both shoulders and neutral fallback");
     return 0;
 }
 
@@ -232,7 +287,7 @@ static int camera_transitions(void) {
         input.buttons = 0; input.zombie_aim = false;
         uk_camera_route(&config, &state, &input, 1.0/60, &output);
         CHECK(output.camera_x > 0 && !output.right_owns_analog);
-        input.buttons = NK_PSP_BTN_LTRIGGER_BIT; input.zombie_aim = true;
+        input.buttons = NK_PSP_BTN_RTRIGGER_BIT; input.zombie_aim = true;
         uk_camera_route(&config, &state, &input, 1.0/60, &output);
         CHECK(output.right_owns_analog && !output.camera_dpad && state.velocity_x == 0);
     }
@@ -334,8 +389,8 @@ static int camera_remap(void) {
     UkCameraConfig config; uk_camera_defaults(&config); config.enabled = true;
     UkCameraState state = {0}; UkCameraOutput output;
     bool host[NK_HOST_BUTTON_COUNT] = {false};
-    profile.psp_buttons[NK_PSP_BTN_LTRIGGER].primary.index = NK_HOST_BUTTON_EAST;
-    profile.psp_buttons[NK_PSP_BTN_LTRIGGER].secondary.type = NK_BINDING_NONE;
+    profile.psp_buttons[NK_PSP_BTN_RTRIGGER].primary.index = NK_HOST_BUTTON_EAST;
+    profile.psp_buttons[NK_PSP_BTN_RTRIGGER].secondary.type = NK_BINDING_NONE;
     host[NK_HOST_BUTTON_EAST] = true;
     input.buttons = nk_input_profile_eval_buttons(&profile, host, axes);
     input.zombie_aim = true; axes[NK_HOST_AXIS_RIGHTX] = 32767;
@@ -344,7 +399,7 @@ static int camera_remap(void) {
     profile.axes[NK_PSP_AXIS_ANALOG_X].host_axis = NK_HOST_AXIS_RIGHTX;
     uk_camera_route(&config, &state, &input, 1.0/60, &output);
     CHECK(!output.right_owns_analog && output.lx == input.lx && !output.camera_dpad);
-    puts("PASS camera-remap: logical mapped L works; original analog remap cannot be double-owned");
+    puts("PASS camera-remap: logical mapped R works; original analog remap cannot be double-owned");
     return 0;
 }
 
@@ -354,29 +409,29 @@ static int camera_gate(void) {
     UkCameraConfig config; uk_camera_defaults(&config); config.enabled = true;
     UkCameraState state = {0}; UkCameraOutput output;
     NkInputGate gate; nk_input_gate_init(&gate); nk_input_gate_claim(&gate);
-    input.buttons = NK_PSP_BTN_LTRIGGER_BIT; input.zombie_aim = true;
+    input.buttons = NK_PSP_BTN_RTRIGGER_BIT; input.zombie_aim = true;
     input.interface_claimed = true; axes[NK_HOST_AXIS_RIGHTX] = 32767;
     uint32_t pulse = 0;
     nk_input_gate_apply(&gate, &input.buttons, &pulse, &input.lx, &input.ly);
     uk_camera_route(&config, &state, &input, 1.0/60, &output);
     CHECK(!output.buttons && !output.right_owns_analog);
-    nk_input_gate_release(&gate, NK_PSP_BTN_LTRIGGER_BIT, 128, 128);
+    nk_input_gate_release(&gate, NK_PSP_BTN_RTRIGGER_BIT, 128, 128);
     input.interface_claimed = false;
-    input.buttons = NK_PSP_BTN_LTRIGGER_BIT; input.lx = input.ly = 128;
+    input.buttons = NK_PSP_BTN_RTRIGGER_BIT; input.lx = input.ly = 128;
     nk_input_gate_apply(&gate, &input.buttons, &pulse, &input.lx, &input.ly);
     axes[NK_HOST_AXIS_RIGHTX] = 0;
     uk_camera_route(&config, &state, &input, 1.0/60, &output);
     CHECK(!output.buttons && !output.right_owns_analog && !state.wait_for_neutral);
     axes[NK_HOST_AXIS_RIGHTX] = 32767;
     uk_camera_route(&config, &state, &input, 1.0/60, &output);
-    CHECK(!output.right_owns_analog && !output.camera_dpad); /* Still-hidden held L. */
+    CHECK(!output.right_owns_analog && !output.camera_dpad); /* Still-hidden held R. */
     input.buttons = 0;
     nk_input_gate_apply(&gate, &input.buttons, &pulse, &input.lx, &input.ly);
-    input.buttons = pulse = NK_PSP_BTN_LTRIGGER_BIT;
+    input.buttons = pulse = NK_PSP_BTN_RTRIGGER_BIT;
     nk_input_gate_apply(&gate, &input.buttons, &pulse, &input.lx, &input.ly);
     uk_camera_route(&config, &state, &input, 1.0/60, &output);
-    CHECK(output.right_owns_analog && output.buttons == NK_PSP_BTN_LTRIGGER_BIT);
-    puts("PASS camera-gate: original post-ESC L suppression remains authoritative");
+    CHECK(output.right_owns_analog && output.buttons == NK_PSP_BTN_RTRIGGER_BIT);
+    puts("PASS camera-gate: original post-ESC R suppression remains authoritative");
     return 0;
 }
 
@@ -405,8 +460,12 @@ static int camera_bridge(void) {
     CHECK(uk_camera_bridge_weight(&bridge,&host,actor,true)==1); /* Original D-pad keeps exact speed. */
     host.epoch++; host.seconds+=1.0/60;
     uk_camera_bridge_begin(&bridge,actor);
-    CHECK(!uk_camera_bridge_query(&bridge,&config,&host,actor,NK_PSP_BTN_LTRIGGER_BIT,false,NK_PSP_BTN_RIGHT_BIT,0));
+    CHECK(!uk_camera_bridge_query(&bridge,&config,&host,actor,NK_PSP_BTN_RTRIGGER_BIT,false,NK_PSP_BTN_RIGHT_BIT,0));
     CHECK(bridge.output.lx==128 && !bridge.output.right_owns_analog); /* Original aim untouched. */
+    host.epoch++; host.seconds+=1.0/60;
+    uk_camera_bridge_begin(&bridge,actor);
+    CHECK(uk_camera_bridge_query(&bridge,&config,&host,actor,NK_PSP_BTN_LTRIGGER_BIT,false,NK_PSP_BTN_RIGHT_BIT,0));
+    CHECK(bridge.output.buttons==NK_PSP_BTN_LTRIGGER_BIT && !bridge.output.right_owns_analog);
     host.epoch++; host.seconds+=1.0/60; host.claimed=true;
     uk_camera_bridge_begin(&bridge,actor);
     CHECK(!uk_camera_bridge_query(&bridge,&config,&host,actor,0,false,NK_PSP_BTN_RIGHT_BIT,0));
@@ -432,11 +491,13 @@ int main(int argc, char **argv) {
     if (argc != 2) return 2;
     if (!strcmp(argv[1], "analog")) return analog();
     if (!strcmp(argv[1], "logical-l")) return logical_l();
+    if (!strcmp(argv[1], "logical-r")) return logical_r();
     if (!strcmp(argv[1], "dpad")) return dpad();
     if (!strcmp(argv[1], "arbitration")) return arbitration();
     if (!strcmp(argv[1], "interface-gate")) return interface_gate();
     if (!strcmp(argv[1], "camera-response")) return camera_response();
     if (!strcmp(argv[1], "aim-routing")) return aim_routing();
+    if (!strcmp(argv[1], "camera-shoulders")) return camera_shoulders();
     if (!strcmp(argv[1], "camera-transitions")) return camera_transitions();
     if (!strcmp(argv[1], "camera-cadence")) return camera_cadence();
     if (!strcmp(argv[1], "camera-config")) return camera_config();
