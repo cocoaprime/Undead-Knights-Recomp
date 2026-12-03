@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add an unlinked hybrid-aim prototype core for free two-axis motion, nearby
+  eligible-target snapping, release hysteresis, target-loss recovery and capture
+  rearming. Synthetic cadence/ownership tests pass; game projection/target binding
+  and actual vertical-aiming qualification remain pending. No hybrid menu option.
+
 - Connect the right-stick core to the original R-guidance callback and normalized
   horizontal target-selector reads. Preserve whole-pair right priority, exact
   original input when right is neutral, original target thresholds/repeat timing,

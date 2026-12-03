@@ -94,6 +94,7 @@ class ControllerInputTests(unittest.TestCase):
                                 str(ROOT / "tests/controller_input.c"), str(ROOT / "runtime/camera_controls.c"),
                                 str(ROOT / "runtime/camera_bridge.c"),
                                 str(ROOT / "runtime/camera_guidance.c"),
+                                str(ROOT / "runtime/hybrid_aim.c"),
                                 str(source / "nk_input_profile.c"), "-lm", "-o", str(cls.executable)],
                                env=environment, capture_output=True, text=True, timeout=60)
         if build.returncode:
@@ -159,6 +160,15 @@ class ControllerInputTests(unittest.TestCase):
 
     def test_guidance_deflected_entry_and_capture_rearm(self):
         self.check_case("guidance-capture")
+
+    def test_hybrid_prototype_free_xy_and_capture_rearm(self):
+        self.check_case("hybrid-free")
+
+    def test_hybrid_prototype_snap_eligibility_and_target_loss(self):
+        self.check_case("hybrid-snap")
+
+    def test_hybrid_prototype_cadence_and_stall_behavior(self):
+        self.check_case("hybrid-cadence")
 
 
 if __name__ == "__main__":

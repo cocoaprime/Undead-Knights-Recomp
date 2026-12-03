@@ -158,6 +158,12 @@ bounded guidance-context/ownership logs; its optional `play --profile-controls`
 adds the broader state probe. Neither those traces nor
 passing synthetic tests replace observed camera/aim transitions in gameplay.
 
+The next hybrid-aiming phase has an unlinked prototype core in
+`runtime/hybrid_aim.c`: free two-axis reticle motion plus nearby eligible-target
+snapping, release hysteresis and capture rearming. Its default is Off. Original
+world projection, eligibility and command-target adapters are still being mapped;
+**vertical/hybrid aiming is not available in the game candidate yet**.
+
 ## Credits and acknowledgements
 
 This project builds on the work of other developers and preservation projects.

@@ -46,6 +46,8 @@
     "runtime/camera_controls.h",
     "runtime/camera_guidance.c",
     "runtime/camera_guidance.h",
+    "runtime/hybrid_aim.c",
+    "runtime/hybrid_aim.h",
     "tests/controller_input.c",
     "tests/installer_integration.py",
     "tests/test_camera_candidate.py",

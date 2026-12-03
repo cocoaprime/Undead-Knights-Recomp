@@ -5,6 +5,7 @@
 #include "camera_controls.h"
 #include "camera_bridge.h"
 #include "camera_guidance.h"
+#include "hybrid_aim.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -527,6 +528,81 @@ static int guidance_capture(void) {
     return 0;
 }
 
+static int hybrid_free(void) {
+    UkHybridConfig config;uk_hybrid_defaults(&config);
+    UkHybridState state={0};UkHybridOutput out;
+    UkHybridInput input={.x=0.4,.y=-0.8,.guidance_owned=true};
+    CHECK(uk_hybrid_step(&config,&state,&input,NULL,0,1.0/60,&out) && !out.active);
+    config.enabled=true;
+    for (int i=0;i<10;i++) CHECK(uk_hybrid_step(&config,&state,&input,NULL,0,1.0/60,&out));
+    CHECK(out.active && !out.target && out.x>0 && out.y<0);
+    CHECK(fabs(out.y/out.x+2)<1e-10);
+    input.x=input.y=0;double x=out.x,y=out.y;
+    CHECK(uk_hybrid_step(&config,&state,&input,NULL,0,1.0/60,&out));
+    CHECK(out.x==x && out.y==y); /* No drift after neutral release. */
+    input.interface_claimed=true;
+    CHECK(uk_hybrid_step(&config,&state,&input,NULL,0,1.0/60,&out) && !out.active);
+    input.interface_claimed=false;input.y=1;
+    CHECK(uk_hybrid_step(&config,&state,&input,NULL,0,1.0/60,&out) && !out.active);
+    input.y=0;
+    CHECK(uk_hybrid_step(&config,&state,&input,NULL,0,1.0/60,&out) && out.active);
+    input.y=1;
+    CHECK(uk_hybrid_step(&config,&state,&input,NULL,0,1.0/60,&out) && out.y>0);
+    input.guidance_owned=false;
+    CHECK(uk_hybrid_step(&config,&state,&input,NULL,0,1.0/60,&out) && !out.active && !state.target);
+    puts("PASS hybrid-free: two-axis free motion, neutral stop, mode exit and capture rearm (unlinked prototype)");
+    return 0;
+}
+
+static int hybrid_snap(void) {
+    UkHybridConfig config;uk_hybrid_defaults(&config);config.enabled=true;
+    UkHybridState state={0};UkHybridOutput out;UkHybridInput input={.guidance_owned=true};
+    UkHybridTarget targets[]={
+        {.key=10,.x=.04,.y=.03,.depth=10,.eligible=true,.visible=true},
+        {.key=20,.x=.8,.y=.8,.depth=2,.eligible=true,.visible=true},
+        {.key=1,.depth=2,.eligible=false,.visible=true},
+        {.key=2,.depth=2,.eligible=true,.visible=false},
+        {.key=3,.depth=-1,.eligible=true,.visible=true}};
+    CHECK(uk_hybrid_step(&config,&state,&input,targets,5,1.0/60,&out));
+    CHECK(out.target==10 && out.x>0 && out.y>0);
+    input.x=.001;targets[0].x=.16;
+    CHECK(uk_hybrid_step(&config,&state,&input,targets,5,1.0/60,&out) && out.target==10);
+    targets[0].x=.5;
+    CHECK(uk_hybrid_step(&config,&state,&input,targets,5,1.0/60,&out) && out.target==0);
+    targets[0].x=0;targets[0].y=0;
+    CHECK(uk_hybrid_step(&config,&state,&input,targets,5,1.0/60,&out) && out.target==10);
+    targets[0].visible=false;
+    CHECK(uk_hybrid_step(&config,&state,&input,targets,5,1.0/60,&out) && out.target==0);
+    CHECK(!uk_hybrid_step(&config,&state,&input,targets,UK_HYBRID_MAX_TARGETS+1,1.0/60,&out));
+    CHECK(!out.active && state.wait_for_neutral);
+    config.speed=NAN;config.release_radius=.01;
+    CHECK(!uk_hybrid_validate(&config) && isfinite(config.speed) && config.release_radius>=config.snap_radius);
+    puts("PASS hybrid-snap: eligible visible forward targets only, hysteresis, target loss and bounded resources");
+    return 0;
+}
+
+static int hybrid_cadence(void) {
+    UkHybridConfig config;uk_hybrid_defaults(&config);config.enabled=true;config.speed=.3;
+    UkHybridInput input={.x=.1,.y=-.2,.guidance_owned=true};
+    for (int schedule=0;schedule<4;schedule++) {
+        UkHybridState state={0};UkHybridOutput out;double elapsed=0;unsigned sample=0;
+        const double jitter[]={1.0/90,1.0/45,1.0/75,1.0/50};
+        while(elapsed<5) {
+            double dt=schedule==3 ? jitter[sample++%4] : 1.0/(schedule==0?30:schedule==1?60:120);
+            dt=fmin(dt,5-elapsed);
+            CHECK(uk_hybrid_step(&config,&state,&input,NULL,0,dt,&out));elapsed+=dt;
+        }
+        double integral=5-config.response_seconds*(1-exp(-5/config.response_seconds));
+        CHECK(fabs(out.free_x-input.x*config.speed*integral)<1e-10);
+        CHECK(fabs(out.free_y-input.y*config.speed*integral)<1e-10);
+        double before=out.free_y;
+        CHECK(uk_hybrid_step(&config,&state,&input,NULL,0,1,&out) && out.timing_stall && out.free_y==before);
+        printf("hybrid_schedule=%d x=%.12f y=%.12f\n",schedule,out.free_x,out.free_y);
+    }
+    puts("PASS hybrid-cadence: exact constant response at30/60/120/jitter; stalls never integrate backlog");
+    return 0;
+}
+
 static int camera_bridge(void) {
     UkCameraConfig config;
     uk_camera_defaults(&config); config.enabled = true;
@@ -599,5 +675,8 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "guidance-scopes")) return guidance_scopes();
     if (!strcmp(argv[1], "guidance-routing")) return guidance_routing();
     if (!strcmp(argv[1], "guidance-capture")) return guidance_capture();
+    if (!strcmp(argv[1], "hybrid-free")) return hybrid_free();
+    if (!strcmp(argv[1], "hybrid-snap")) return hybrid_snap();
+    if (!strcmp(argv[1], "hybrid-cadence")) return hybrid_cadence();
     return 2;
 }
