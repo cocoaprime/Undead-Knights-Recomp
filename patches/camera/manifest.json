@@ -5,17 +5,17 @@
       "source": "tools/codegen.py",
       "patch": "camera-codegen.patch",
       "base_sha256": "53eb3f21e64532eb5e04267b1d6a72f013bcb68380ea95dc662c49b7efdad754",
-      "result_sha256": "fad53e19c53219b9ce015ed4ea1d499d5c1c2ab9261e508d865d6bb164a2e4de",
-      "patch_sha256": "0e7d67e0a57900429bf8bd548f217949aa29a040f35b1824dcd6b4fcbbd023db",
+      "result_sha256": "a90f7d8bc586088bbbd12961e0f8e5409ad129711526c3dc40dc7ed6c5d5aeb6",
+      "patch_sha256": "61e9b8f461f8e9692181aeaf58df69a18afa14d272b54a9dd79a8b4df4a2310f",
       "purpose": "Opt-in original-image-bound camera hooks before generated chunk partition; ordinary emission unchanged."
     },
     {
       "source": "mk/runtime_sources.mk",
       "patch": "camera-sources.patch",
       "base_sha256": "3863974e399495b6b97925d17d4d9f4b051a0f26f70a5edfe588869741cdbf08",
-      "result_sha256": "91f13bcd85b4875bc3e0ef2852365721bca512904fa4d32591ade7fc5cbfe2a6",
-      "patch_sha256": "4b7da9cc33c824d3390259175785e1569065c196203f62f535286023010471db",
-      "purpose": "Link maintained camera core and title bridge in isolated candidate only."
+      "result_sha256": "bc2ab5e369a7c38eb70a1b2fed814d831883fdf640919b166ce49a7d5f26869d",
+      "patch_sha256": "c6d64ca3be6b3229affcfb11fd0e143b7d45a2cdfe033138c8d1d1de9ab3d390",
+      "purpose": "Link maintained camera core and scoped guidance/title bridges in isolated candidate only."
     },
     {
       "source": "src/rt/gpu_sdl3vk/sdl3vk.c",

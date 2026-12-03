@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Build/check a separate opt-in NORMAL-camera candidate; no release promotion.
+"""Build/check a separate opt-in camera/guidance candidate; no release promotion.
 
 The private contract must come from the verified original executable and source
-analysis. This increment deliberately retains original R+left-stick zombie aim.
+analysis. Neutral right stick preserves original R+left-stick zombie guidance.
 """
 from __future__ import annotations
 import argparse
@@ -25,7 +25,7 @@ BASE = r.BUILD / "camera-candidate"
 FRAMEWORK = BASE / "framework"
 CONTRACT = r.ROOT / "local/camera-adapter-sites.json"
 OVERLAYS = ("camera_controls.h", "camera_controls.c", "camera_bridge.h", "camera_bridge.c",
-            "camera_adapter.h", "camera_adapter.c")
+            "camera_guidance.h", "camera_guidance.c", "camera_adapter.h", "camera_adapter.c")
 
 
 def contract_for_input():
@@ -38,6 +38,8 @@ def contract_for_input():
     loaded = Prx(elf, base); loaded.relocate()
     contract = r.read_json(CONTRACT)
     validate_contract(contract, elf, bytes(loaded.mem), base)
+    if contract["format"] != "undead-knights-camera-guidance-v2":
+        raise ValueError("Prepare the verified original guidance contract before building this candidate")
     return pin, contract
 
 
@@ -84,7 +86,7 @@ def build():
     command = [sys.executable, str(FRAMEWORK / "tools/nk_cli.py"), "bringup", str(r.DEFAULT_ISO),
                "--work-dir", str(BASE / "work"), "--user-data-root", str(BASE / "data"),
                "--report", str(BASE / "build-report.json"), "--launch-timeout", "4", "--capture-rounds", "1"]
-    print("Building isolated normal-camera candidate; original game/release unchanged", flush=True)
+    print("Building isolated camera/guidance candidate; original game/release unchanged", flush=True)
     with (BASE / "build.log").open("w", encoding="utf-8") as log:
         result = subprocess.run(command, cwd=FRAMEWORK, env=env, stdout=log, stderr=subprocess.STDOUT)
     report = r.read_json(BASE / "build-report.json")
@@ -95,7 +97,7 @@ def build():
             or generator != fingerprint(r.ROOT / "tools/camera_codegen.py")
             or contract_identity != fingerprint(CONTRACT)):
         raise ValueError("Maintained camera inputs changed during compilation; rebuild before recording candidate")
-    record = {"format": "undead-knights-normal-camera-candidate-v1", "scope": "normal camera only; original aim",
+    record = {"format": "undead-knights-camera-guidance-candidate-v2", "scope": "normal camera and scoped original horizontal zombie-guidance selector",
               "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=r.ROOT, text=True).strip(),
               "source_status": subprocess.check_output(["git", "status", "--porcelain"], cwd=r.ROOT, text=True),
               "maintained_sources": maintained, "generator": generator,
@@ -129,7 +131,7 @@ def check_package(pin):
     return package, metadata
 
 
-def launch(smoke=False):
+def launch(smoke=False, *, original_controls=False, profile_controls=False):
     pin, contract = contract_for_input()
     package, metadata = check_package(pin)
     if (FRAMEWORK / "src/rt/uk_camera_sites.h").read_text(encoding="utf-8") != header(contract):
@@ -154,20 +156,21 @@ def launch(smoke=False):
                 "SR_SOURCE_COMMIT","SR_DISC_ID","SR_GAME_TITLE","SR_BOOT_PATH","SR_FPS_CAP","SR_GPU_GE",
                 "SR_DATA_REWRITE_GUEST","SR_DATA_REWRITE_STOCK_SHA256","SR_DATA_REWRITE_FILE","SR_DATA_REWRITE_SHA256"}):
             del env[name]
-    env.update(UK_CAMERA_TEST="1", UK_CAMERA_TRACE="1", SR_UI_ROOT=str(FRAMEWORK), SR_USER_DATA_ROOT=str(BASE/"data"),
+    env.update(UK_CAMERA_TEST="0" if original_controls else "1", UK_CAMERA_TRACE="1", SR_UI_ROOT=str(FRAMEWORK), SR_USER_DATA_ROOT=str(BASE/"data"),
                SR_MODULE_DIR=str(package/"modules"), SR_FONTDIR=str(package/"font"),
                SR_MEMSTICK=str(state/"savedata"), SR_CHEATS="0", SR_ADHOC_ENABLED="0", SR_PERF="1")
     if smoke:
         env.update(SR_VIDEO="offscreen",SR_WINDOW_HIDDEN="1",SR_EXIT_AT_VBLANK="300",
                    SDL_VIDEO_DRIVER="dummy",SDL_VIDEODRIVER="dummy",SDL_AUDIO_DRIVER="dummy",SDL_AUDIODRIVER="dummy")
     from save_profiles import backup_before_launch, save_inventory
-    folder = r.ROOT / "local/evidence" / ("camera-normal-" + ("smoke-" if smoke else "play-") +
+    folder = r.ROOT / "local/evidence" / ("camera-controls-" + ("smoke-" if smoke else "play-") +
         datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ"))
     folder.mkdir(parents=True, exist_ok=False)
+    shutil.copyfile(CONTRACT,folder/"adapter-contract.json")
     before = save_inventory(state/"savedata")
     if before: backup_before_launch(state/"savedata",folder/"save-before",before)
     probe = None
-    if not smoke and (r.ROOT / "local/camera-probe-sites.json").is_file():
+    if profile_controls and not smoke:
         from controller_input import prepare_probe
         probe_env,probe = prepare_probe(r.ROOT,r.FRAMEWORK,r.DATA/"titles"/r.DISC_ID/"decrypted/EBOOT.elf",
                                        r.read_json(r.TITLE)["executable"]["base"])
@@ -176,7 +179,7 @@ def launch(smoke=False):
     env.update(SR_PERF_CSV=str(folder/"perf.csv"),SR_PERF_FRAMES=str(folder/"perf-frames.csv"),
                SR_PERF_JSON=str(folder/"perf.json"))
     log_path = folder / "runtime.log"
-    record = {"format":"undead-knights-camera-candidate-run-v1", "scope":"normal-camera only; original zombie aim",
+    record = {"format":"undead-knights-camera-candidate-run-v2", "scope":"original controls comparison" if original_controls else "normal camera and scoped original zombie-guidance selector",
               "test_ids":["CAM-04","CAM-05","CAM-06","CAM-07"],"headless_startup_only":smoke,
               "candidate":r.read_json(BASE/"candidate.json"),"binary":fingerprint(Path(command[0])),
               "image":fingerprint(Path(command[2])),"command":command,
@@ -186,7 +189,7 @@ def launch(smoke=False):
     run_path=folder/"run.json"
     run_path.write_text(json.dumps(record,indent=2)+"\n",encoding="utf-8")
     (BASE/"latest-run.json").write_text(json.dumps({"evidence":str(folder)},indent=2)+"\n",encoding="utf-8")
-    print("Normal-camera TEST candidate; R+left aiming remains original. Log: " + str(log_path), flush=True)
+    print(("Original-controls comparison" if original_controls else "Camera + R-guidance TEST candidate; neutral right preserves original left input") + ". Log: " + str(log_path), flush=True)
     returncode = 1
     try:
         with log_path.open("w", encoding="utf-8") as log:
@@ -206,9 +209,13 @@ def launch(smoke=False):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("build","smoke","play"))
+    parser.add_argument("--original-controls", action="store_true", help="Same-binary original-controls comparison")
+    parser.add_argument("--profile-controls", action="store_true", help="Optional broad original state probe, separate from targeted guidance logs")
     args=parser.parse_args()
+    if args.action!="play" and (args.original_controls or args.profile_controls):
+        parser.error("Control comparison/profiling flags require play")
     try:
-        return build() if args.action=="build" else launch(args.action=="smoke")
+        return build() if args.action=="build" else launch(args.action=="smoke", original_controls=args.original_controls, profile_controls=args.profile_controls)
     except (ValueError,OSError,subprocess.TimeoutExpired) as exc:
         print(str(exc), file=sys.stderr)
         return 1

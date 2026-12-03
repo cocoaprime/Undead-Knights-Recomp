@@ -4,6 +4,7 @@
 #include "nk_input_profile.h"
 #include "camera_controls.h"
 #include "camera_bridge.h"
+#include "camera_guidance.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -435,6 +436,97 @@ static int camera_gate(void) {
     return 0;
 }
 
+static int guidance_scopes(void) {
+    UkGuidanceScope scope = {0};
+    UkGuidanceToken outer = uk_guidance_enter(&scope,123,true);
+    CHECK(scope.active && scope.owner==123);
+    UkGuidanceToken invalid = uk_guidance_enter(&scope,456,false);
+    CHECK(!scope.active);
+    uk_guidance_leave(&scope,invalid);
+    CHECK(scope.active && scope.owner==123);
+    UkGuidanceToken nested = uk_guidance_enter(&scope,456,true);
+    CHECK(scope.active && scope.owner==456);
+    uk_guidance_leave(&scope,nested);
+    CHECK(scope.active && scope.owner==123);
+    uk_guidance_invalidate(&scope); /* ESC/focus loss during a suspended body. */
+    uk_guidance_leave(&scope,outer);
+    CHECK(!scope.active && !scope.owner);
+    UkGuidanceToken fresh=uk_guidance_enter(&scope,789,true);
+    uk_guidance_leave(&scope,outer); /* Stale token cannot resurrect its owner. */
+    CHECK(!scope.active);
+    uk_guidance_leave(&scope,fresh);
+    CHECK(!scope.active);
+    puts("PASS guidance-scopes: nested ownership, invalid scopes, capture and stale-return cleanup");
+    return 0;
+}
+
+static int guidance_routing(void) {
+    NkInputProfile profile; int16_t axes[NK_HOST_AXIS_COUNT] = {0};
+    UkCameraInput input=camera_input(&profile,axes);
+    UkCameraConfig config; uk_camera_defaults(&config); config.enabled=true;
+    UkCameraState response={0}; UkGuidanceScope scope={0};
+    float result=3.5f;
+    input.buttons=NK_PSP_BTN_RTRIGGER_BIT;
+    axes[NK_HOST_AXIS_RIGHTX]=32767;
+    CHECK(!uk_guidance_axis(&scope,&config,&response,&input,true,&result) && result==3.5f);
+    UkGuidanceToken token=uk_guidance_enter(&scope,123,true);
+    CHECK(uk_guidance_axis(&scope,&config,&response,&input,true,&result) && result==1);
+    axes[NK_HOST_AXIS_RIGHTX]=-32768;
+    CHECK(uk_guidance_axis(&scope,&config,&response,&input,true,&result) && result==-1);
+    /* Small nonzero input survives the normalized-consumer seam; converting it
+     * back to PSP bytes and running the original normalizer would lose it. */
+    axes[NK_HOST_AXIS_RIGHTX]=6000;
+    CHECK(uk_guidance_axis(&scope,&config,&response,&input,true,&result) && result>0 && result<0.05f);
+    float before=result; config.aim_sensitivity=0.5f;
+    CHECK(uk_guidance_axis(&scope,&config,&response,&input,true,&result) && fabsf(result-before*0.5f)<1e-6f);
+    axes[NK_HOST_AXIS_RIGHTX]=0; result=3.5f;
+    CHECK(!uk_guidance_axis(&scope,&config,&response,&input,true,&result) && result==3.5f);
+    axes[NK_HOST_AXIS_RIGHTY]=32767;
+    CHECK(uk_guidance_axis(&scope,&config,&response,&input,true,&result) && result==0);
+    CHECK(uk_guidance_axis(&scope,&config,&response,&input,false,&result) && result>0);
+    /* Whole pair: right Y-only cannot accidentally retain opposing left X. */
+    axes[NK_HOST_AXIS_RIGHTY]=0; axes[NK_HOST_AXIS_RIGHTX]=32767;
+    input.buttons=NK_PSP_BTN_LTRIGGER_BIT; result=3.5f;
+    CHECK(!uk_guidance_axis(&scope,&config,&response,&input,true,&result) && result==3.5f);
+    input.buttons|=NK_PSP_BTN_RTRIGGER_BIT;
+    CHECK(uk_guidance_axis(&scope,&config,&response,&input,true,&result));
+    profile.axes[NK_PSP_AXIS_ANALOG_X].host_axis=NK_HOST_AXIS_RIGHTX; result=3.5f;
+    CHECK(!uk_guidance_axis(&scope,&config,&response,&input,true,&result) && result==3.5f);
+    uk_guidance_leave(&scope,token);
+    CHECK(!scope.active && !uk_guidance_axis(&scope,&config,&response,&input,true,&result));
+    puts("PASS guidance-routing: original-result fallback, normalized proportional pair, R/L distinction and remapping");
+    return 0;
+}
+
+static int guidance_capture(void) {
+    NkInputProfile profile; int16_t axes[NK_HOST_AXIS_COUNT] = {0};
+    UkCameraInput input=camera_input(&profile,axes);
+    UkCameraConfig config; uk_camera_defaults(&config); config.enabled=true;
+    UkCameraState response={0}; UkGuidanceScope scope={0};
+    float result=0;
+    axes[NK_HOST_AXIS_RIGHTX]=32767;
+    uk_camera_route(&config,&response,&input,1.0/60,&(UkCameraOutput){0});
+    input.buttons=NK_PSP_BTN_RTRIGGER_BIT;
+    UkGuidanceToken token=uk_guidance_enter(&scope,123,true);
+    CHECK(uk_guidance_axis(&scope,&config,&response,&input,true,&result)); /* Already deflected entering R. */
+    input.interface_claimed=true;
+    CHECK(!uk_guidance_axis(&scope,&config,&response,&input,true,&result) && response.wait_for_neutral);
+    uk_guidance_invalidate(&scope); uk_guidance_leave(&scope,token);
+    input.interface_claimed=false; token=uk_guidance_enter(&scope,123,true);
+    CHECK(!uk_guidance_axis(&scope,&config,&response,&input,true,&result));
+    axes[NK_HOST_AXIS_RIGHTX]=0;
+    CHECK(!uk_guidance_axis(&scope,&config,&response,&input,true,&result) && !response.wait_for_neutral);
+    axes[NK_HOST_AXIS_RIGHTX]=32767;
+    CHECK(uk_guidance_axis(&scope,&config,&response,&input,true,&result));
+    input.scripted_input=true;
+    CHECK(!uk_guidance_axis(&scope,&config,&response,&input,true,&result));
+    input.scripted_input=false; config.enabled=false;
+    CHECK(!uk_guidance_axis(&scope,&config,&response,&input,true,&result));
+    uk_guidance_leave(&scope,token);
+    puts("PASS guidance-capture: shared response, deflected transitions, neutral rearm, scripts and original mode");
+    return 0;
+}
+
 static int camera_bridge(void) {
     UkCameraConfig config;
     uk_camera_defaults(&config); config.enabled = true;
@@ -504,5 +596,8 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "camera-remap")) return camera_remap();
     if (!strcmp(argv[1], "camera-gate")) return camera_gate();
     if (!strcmp(argv[1], "camera-bridge")) return camera_bridge();
+    if (!strcmp(argv[1], "guidance-scopes")) return guidance_scopes();
+    if (!strcmp(argv[1], "guidance-routing")) return guidance_routing();
+    if (!strcmp(argv[1], "guidance-capture")) return guidance_capture();
     return 2;
 }

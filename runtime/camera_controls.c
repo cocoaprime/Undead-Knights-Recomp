@@ -133,6 +133,7 @@ void uk_camera_route(const UkCameraConfig *requested, UkCameraState *state,
     if (role == UK_STICK_AIM) {
         const double gain = config.aim_sensitivity;
         const double scale = gain / fmax(1.0, hypot(x * gain, y * gain));
+        out->aim_x = x * scale; out->aim_y = y * scale;
         out->lx = analog_byte(x * scale); out->ly = analog_byte(y * scale);
         /* Whole-pair priority: opposite sticks never add/cancel and a neutral
          * right stick restores the unchanged original left/keyboard/mouse pair. */

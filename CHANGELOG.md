@@ -2,14 +2,22 @@
 
 ## Unreleased
 
+- Connect the right-stick core to the original R-guidance callback and normalized
+  horizontal target-selector reads. Preserve whole-pair right priority, exact
+  original input when right is neutral, original target thresholds/repeat timing,
+  and capture rearming. Bound scope to the human provider and clean it on returns;
+  no global guest analog writes or new vertical free aiming. Gameplay qualification
+  and persisted ESC controls remain pending. Add an original-controls comparison
+  and targeted context logs to the isolated developer candidate.
+
 - Correct zombie-guidance routing to logical R, retaining L behavior and adding
   shoulder-distinction tests. The normal-camera candidate suspends its camera
-  enhancement on R; actual right-stick guidance integration remains pending.
+  enhancement on R; the later scoped-guidance increment connects the aim consumers.
 
 - Add an isolated opt-in normal-camera test adapter using original direction
   queries, inversion and proportional native deltas. Keep D-pad priority and
   neutral rearming after capture/focus loss/disconnect. Fixed test defaults only;
-  right-stick zombie aim, ESC settings and actual gameplay qualification remain
+  ESC settings and actual gameplay qualification remain
   pending. Existing packages and releases are unchanged.
 - Bind the adapter's private original-instruction contract and maintained generator
   to AOT/native cache identities; retain failed build evidence during development.
@@ -23,8 +31,8 @@
 - Add a read-only original controller-call census and native production-input
   regression tests for remapped shoulder actions, analog, D-pad and interface capture.
 
-- Full context-sensitive right-stick zombie aiming, internal rendering resolution
-  and texture upscaling remain planned; none is included in 0.1.2.
+- Full camera/guidance qualification, internal rendering resolution and texture
+  upscaling remain planned; none of these enhancements is included in 0.1.2.
 
 ## 0.1.2 - 2026-12-02 (experimental)
 

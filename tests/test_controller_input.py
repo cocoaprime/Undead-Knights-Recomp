@@ -93,6 +93,7 @@ class ControllerInputTests(unittest.TestCase):
                                 "-I", str(source), "-I", str(ROOT / "runtime"),
                                 str(ROOT / "tests/controller_input.c"), str(ROOT / "runtime/camera_controls.c"),
                                 str(ROOT / "runtime/camera_bridge.c"),
+                                str(ROOT / "runtime/camera_guidance.c"),
                                 str(source / "nk_input_profile.c"), "-lm", "-o", str(cls.executable)],
                                env=environment, capture_output=True, text=True, timeout=60)
         if build.returncode:
@@ -149,6 +150,15 @@ class ControllerInputTests(unittest.TestCase):
 
     def test_scoped_camera_bridge_digital_authority_and_capture_rearm(self):
         self.check_case("camera-bridge")
+
+    def test_guidance_scope_lifetime_and_stale_capture_tokens(self):
+        self.check_case("guidance-scopes")
+
+    def test_guidance_normalized_pair_and_unchanged_original_result(self):
+        self.check_case("guidance-routing")
+
+    def test_guidance_deflected_entry_and_capture_rearm(self):
+        self.check_case("guidance-capture")
 
 
 if __name__ == "__main__":

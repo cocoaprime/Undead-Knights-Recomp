@@ -113,13 +113,22 @@ they do not enable enhanced right-stick camera/aiming or establish game-owned
 aiming state. No game instructions or timing are changed by inspection.
 
 Camera development includes a native response/router and a separate opt-in
-**normal-camera test candidate**. Maintained hooks feed the original camera's
+**camera and R-guidance test candidate**. Maintained hooks feed the original camera's
 direction queries and proportionally scale its native angle deltas, retaining
 inversion, restrictions and timing. They never add global D-pad menu input.
 Original D-pad input takes priority on each camera axis. Right-stick camera input
-is suspended while logical R is held; **right-stick zombie aiming is still pending**.
-R-plus-left-stick aiming remains original. Capture, focus loss and disconnect
-clear the enhancement and require returning the right stick to neutral.
+is suspended while logical R is held. During the game's original zombie-guidance
+callback, the right stick can supply the original normalized target-selection
+input. A deflected right stick owns the whole analog pair; a neutral right stick
+leaves original R-plus-left-stick input untouched. This is bound to the original
+guidance callable and human provider, rather than R alone. Capture, focus loss
+and disconnect clear the enhancement and require returning the right stick to neutral.
+
+The original guidance consumer selects targets horizontally with authored
+thresholds/repeat timing. The adapter feeds that behavior and does not introduce
+vertical free aiming. It passes normalized values directly to those consumers,
+avoiding another PSP byte dead zone. It does not replace global guest analog
+state, navigation buttons, camera matrices or gameplay clocks.
 
 The candidate uses fixed test defaults (15% radial dead zone, exponent 1.6,
 sensitivity 1, 40 ms smoothing); ESC controls/persistence and gameplay qualification
@@ -136,13 +145,17 @@ python -m unittest discover -s tests -p test_camera_candidate.py -v
 python tools/camera_candidate.py build
 python tools/camera_candidate.py smoke
 python tools/camera_candidate.py play
+python tools/camera_candidate.py play --original-controls
 ```
 
 Builds go to `build/camera-candidate`; test saves/settings use a disposable
-`camera-normal` profile. Missing/mismatched private contract or changed source
-refuses activation: establish the original state/consumer evidence and rebuild.
+`camera-normal` profile. The comparison command disables both enhancements in the
+same binary; close the previous game first. Missing/mismatched private contract
+or changed source refuses activation: establish original consumer evidence and rebuild.
 `capture --profile-controls` records bounded, read-only original state/input
-diagnostics when its private probe contract is present. Neither those traces nor
+diagnostics when its private probe contract is present. The candidate defaults to
+bounded guidance-context/ownership logs; its optional `play --profile-controls`
+adds the broader state probe. Neither those traces nor
 passing synthetic tests replace observed camera/aim transitions in gameplay.
 
 ## Credits and acknowledgements

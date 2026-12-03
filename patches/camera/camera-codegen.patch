@@ -1,6 +1,6 @@
 --- a/tools/codegen.py
 +++ b/tools/codegen.py
-@@ -8127,6 +8127,16 @@
+@@ -8127,6 +8127,17 @@
              sys.stderr.write(f"codegen: {exc}\n")
              return 2
  
@@ -9,7 +9,8 @@
 +        from camera_codegen import apply_camera_hooks
 +        try:
 +            func_texts = apply_camera_hooks(func_texts, elf, elf_path, emitted,
-+                                           resume_owners, os.environ["UK_CAMERA_CONTRACT"])
++                                           resume_owners, os.environ["UK_CAMERA_CONTRACT"],
++                                           state_resume=options.state_resume)
 +        except (ValueError, OSError) as exc:
 +            sys.stderr.write(f"codegen: camera adapter refused: {exc}\n")
 +            return 2

@@ -44,6 +44,8 @@
     "runtime/camera_bridge.h",
     "runtime/camera_controls.c",
     "runtime/camera_controls.h",
+    "runtime/camera_guidance.c",
+    "runtime/camera_guidance.h",
     "tests/controller_input.c",
     "tests/installer_integration.py",
     "tests/test_camera_candidate.py",

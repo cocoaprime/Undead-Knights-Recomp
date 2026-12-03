@@ -36,6 +36,9 @@ typedef struct UkCameraOutput {
     uint32_t buttons; /* original buttons unchanged, except interface capture */
     uint8_t lx, ly;
     bool right_owns_analog;
+    /* Normalized guest analog pair for consumers after the game's original
+     * byte normalizer. Avoid quantization and a second PSP dead zone. */
+    double aim_x, aim_y;
     /* Intent for the original camera's D-pad consumer ONLY, never global UI
      * navigation. Average response and its exact integral in normalized seconds.
      * The adapter retains the original camera's direction, speed and constraints. */
