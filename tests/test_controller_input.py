@@ -69,8 +69,9 @@ class ControllerInputTests(unittest.TestCase):
         source = recomp.FRAMEWORK / "src/core"
         build = subprocess.run([compiler, "-std=c11", "-O2", "-flto", "-Wall", "-Wextra", "-Werror",
                                 "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
-                                "-I", str(source), str(ROOT / "tests/controller_input.c"),
-                                str(source / "nk_input_profile.c"), "-o", str(cls.executable)],
+                                "-I", str(source), "-I", str(ROOT / "runtime"),
+                                str(ROOT / "tests/controller_input.c"), str(ROOT / "runtime/camera_controls.c"),
+                                str(source / "nk_input_profile.c"), "-lm", "-o", str(cls.executable)],
                                env=environment, capture_output=True, text=True, timeout=60)
         if build.returncode:
             raise RuntimeError("Production input harness failed to compile:\n" + build.stdout + build.stderr)
@@ -96,6 +97,27 @@ class ControllerInputTests(unittest.TestCase):
 
     def test_claimed_and_post_interface_input_release(self):
         self.check_case("interface-gate")
+
+    def test_camera_response_and_original_input_authority(self):
+        self.check_case("camera-response")
+
+    def test_aim_requires_explicit_context_and_whole_pair_priority(self):
+        self.check_case("aim-routing")
+
+    def test_role_and_input_ownership_transitions(self):
+        self.check_case("camera-transitions")
+
+    def test_camera_integral_across_update_schedules(self):
+        self.check_case("camera-cadence")
+
+    def test_invalid_settings_and_calibrated_neutral(self):
+        self.check_case("camera-config")
+
+    def test_remapped_logical_l_and_original_axis_ownership(self):
+        self.check_case("camera-remap")
+
+    def test_router_consumes_original_post_interface_gate_actions(self):
+        self.check_case("camera-gate")
 
 
 if __name__ == "__main__":

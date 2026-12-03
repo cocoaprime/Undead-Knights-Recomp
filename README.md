@@ -112,6 +112,13 @@ values and interface capture with synthetic input. These are investigation tools
 they do not enable enhanced right-stick camera/aiming or establish game-owned
 aiming state. No game instructions or timing are changed by inspection.
 
+Camera development now includes a tested native response/router in
+`runtime/camera_controls.c`. It is disabled and has no game adapter yet. The next
+step is to verify the original zombie-aim context and connect intent to the
+original D-pad camera consumer. The existing game and published 0.1.2 installer
+retain their current controls. Focused checks: `python -m unittest discover -s
+tests -p test_controller_input.py -v` (native GCC prerequisites required).
+
 ## Credits and acknowledgements
 
 This project builds on the work of other developers and preservation projects.

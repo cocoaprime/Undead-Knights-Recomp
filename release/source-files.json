@@ -33,6 +33,8 @@
     "release/NOTES.md",
     "release/README.md",
     "release/source-files.json",
+    "runtime/camera_controls.c",
+    "runtime/camera_controls.h",
     "tests/installer_integration.py",
     "tests/controller_input.c",
     "tests/test_controller_input.py",

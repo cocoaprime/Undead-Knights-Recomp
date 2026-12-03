@@ -19,6 +19,7 @@
 !/titles/
 !/tools/
 !/release/
+!/runtime/
 
 # Agent instructions, operational notes and machine-specific material remain private.
 AGENTS.md

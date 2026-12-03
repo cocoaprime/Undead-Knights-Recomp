@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Implement the native camera/aim response and context-routing core with calibrated
+  radial response, independent aiming sensitivity, time-based camera smoothing,
+  original-input priority and ownership-transition resets. Game activation and
+  ESC settings integration are still pending; this is not playable enhancement yet.
+
 - Add a read-only original controller-call census and native production-input
   regression tests for remapped logical L, analog, D-pad and interface capture.
 

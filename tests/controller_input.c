@@ -2,6 +2,8 @@
 /* Project-authored synthetic tests of the pinned production input abstractions.
  * No game addresses, game state, assets or substituted input implementation. */
 #include "nk_input_profile.h"
+#include "camera_controls.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -145,6 +147,238 @@ static int interface_gate(void) {
     return 0;
 }
 
+static UkCameraInput camera_input(NkInputProfile *profile, int16_t *axes) {
+    nk_input_profile_init_default(profile);
+    UkCameraInput input = {0};
+    input.profile = profile; input.host_axes = axes;
+    input.lx = 37; input.ly = 201;
+    input.focused = input.connected = input.camera_allowed = true;
+    return input;
+}
+
+static int camera_response(void) {
+    NkInputProfile profile;
+    int16_t axes[NK_HOST_AXIS_COUNT] = {0};
+    UkCameraInput input = camera_input(&profile, axes);
+    UkCameraConfig config; uk_camera_defaults(&config);
+    config.enabled = true; config.smoothing_seconds = 0;
+    UkCameraState state = {0}; UkCameraOutput output;
+    double previous = 0;
+    for (int raw = 0; raw <= 32767; raw += 127) {
+        axes[NK_HOST_AXIS_RIGHTX] = (int16_t)raw;
+        uk_camera_route(&config, &state, &input, 1.0/60, &output);
+        CHECK(isfinite(output.camera_x) && output.camera_x >= previous);
+        CHECK(output.lx == 37 && output.ly == 201 && !output.right_owns_analog);
+        if ((double)raw/32767 <= config.deadzone) CHECK(output.camera_x == 0);
+        previous = output.camera_x;
+    }
+    axes[NK_HOST_AXIS_RIGHTX] = axes[NK_HOST_AXIS_RIGHTY] = 32767;
+    config.camera_sensitivity = 4;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(fabs(hypot(output.camera_x, output.camera_y)-1) < 1e-9);
+    CHECK(output.camera_dpad == (NK_PSP_BTN_RIGHT_BIT | NK_PSP_BTN_DOWN_BIT));
+    input.buttons = NK_PSP_BTN_LEFT_BIT | NK_PSP_BTN_UP_BIT | NK_PSP_BTN_CROSS_BIT;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(output.buttons == input.buttons && !output.camera_dpad);
+    CHECK(output.camera_x == 0 && output.camera_y == 0);
+    axes[NK_HOST_AXIS_RIGHTX] = axes[NK_HOST_AXIS_RIGHTY] = 0;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(!output.camera_dpad && state.velocity_x == 0 && state.velocity_y == 0);
+    puts("PASS camera-response: radial curve, bounded diagonals, original analog/D-pad authority");
+    return 0;
+}
+
+static int aim_routing(void) {
+    NkInputProfile profile; int16_t axes[NK_HOST_AXIS_COUNT] = {0};
+    UkCameraInput input = camera_input(&profile, axes);
+    UkCameraConfig config; uk_camera_defaults(&config); config.enabled = true;
+    UkCameraState state = {0}; UkCameraOutput output;
+    input.buttons = NK_PSP_BTN_LTRIGGER_BIT;
+    axes[NK_HOST_AXIS_RIGHTX] = 32767;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(output.role == UK_STICK_IDLE && !output.camera_dpad && output.lx == input.lx);
+    input.zombie_aim = true;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(output.role == UK_STICK_AIM && output.right_owns_analog && output.lx == 255 && output.ly == 128);
+    CHECK(!output.camera_dpad && output.buttons == input.buttons);
+    axes[NK_HOST_AXIS_RIGHTX] = -32768; axes[NK_HOST_AXIS_RIGHTY] = 16384;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(output.lx < 128 && output.ly > 128); /* Original opposite pair cannot cancel it. */
+    axes[NK_HOST_AXIS_RIGHTX] = 16384; axes[NK_HOST_AXIS_RIGHTY] = 0;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(output.lx > 128 && output.lx < 255 && output.ly == 128);
+    config.aim_sensitivity = 0.5f;
+    uint8_t before = output.lx;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(output.lx > 128 && output.lx < before);
+    axes[NK_HOST_AXIS_RIGHTX] = 0;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(!output.right_owns_analog && output.lx == input.lx && output.ly == input.ly);
+    input.buttons = 0; axes[NK_HOST_AXIS_RIGHTX] = 32767;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(output.role == UK_STICK_IDLE && !output.right_owns_analog && !output.camera_dpad);
+    puts("PASS aim-routing: explicit aim context plus logical L required; right owns pair; neutral restores original");
+    return 0;
+}
+
+static int camera_transitions(void) {
+    NkInputProfile profile; int16_t axes[NK_HOST_AXIS_COUNT] = {0};
+    UkCameraInput input = camera_input(&profile, axes);
+    UkCameraConfig config; uk_camera_defaults(&config); config.enabled = true;
+    UkCameraState state = {0}; UkCameraOutput output;
+    axes[NK_HOST_AXIS_RIGHTX] = 32767;
+    for (int i = 0; i < 20; i++) {
+        input.buttons = 0; input.zombie_aim = false;
+        uk_camera_route(&config, &state, &input, 1.0/60, &output);
+        CHECK(output.camera_x > 0 && !output.right_owns_analog);
+        input.buttons = NK_PSP_BTN_LTRIGGER_BIT; input.zombie_aim = true;
+        uk_camera_route(&config, &state, &input, 1.0/60, &output);
+        CHECK(output.right_owns_analog && !output.camera_dpad && state.velocity_x == 0);
+    }
+    for (int event = 0; event < 3; event++) {
+        input.interface_claimed = event == 0;
+        input.focused = event != 1; input.connected = event != 2;
+        uk_camera_route(&config, &state, &input, 1.0/60, &output);
+        CHECK(output.role == UK_STICK_CAPTURED);
+        if (event != 2) CHECK(!output.buttons && output.lx == 128);
+        else CHECK(output.buttons == input.buttons && output.lx == input.lx && output.ly == input.ly);
+        input.interface_claimed = false; input.focused = input.connected = true;
+        uk_camera_route(&config, &state, &input, 1.0/60, &output);
+        CHECK(!output.right_owns_analog && !output.camera_dpad);
+        axes[NK_HOST_AXIS_RIGHTX] = 0;
+        uk_camera_route(&config, &state, &input, 1.0/60, &output);
+        axes[NK_HOST_AXIS_RIGHTX] = 32767;
+        uk_camera_route(&config, &state, &input, 1.0/60, &output);
+        CHECK(output.right_owns_analog);
+    }
+    input.buttons = 0; input.zombie_aim = false; input.camera_allowed = false;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(!output.camera_dpad && !output.right_owns_analog);
+    input.camera_allowed = true;
+    const double bad[] = {0, -1, 1, NAN, INFINITY};
+    for (unsigned i = 0; i < sizeof(bad)/sizeof(bad[0]); i++) {
+        uk_camera_route(&config, &state, &input, bad[i], &output);
+        CHECK(!output.camera_dpad && !output.camera_seconds_x && state.velocity_x == 0);
+    }
+    input.scripted_input = true;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(!output.camera_dpad && output.lx == input.lx && !output.right_owns_analog);
+    puts("PASS camera-transitions: held-stick role switches, UI/focus/reconnect neutral, restricted states, stalls");
+    return 0;
+}
+
+static double camera_integral(int schedule, bool ramp) {
+    NkInputProfile profile; int16_t axes[NK_HOST_AXIS_COUNT] = {0};
+    UkCameraInput input = camera_input(&profile, axes);
+    UkCameraConfig config; uk_camera_defaults(&config); config.enabled = true;
+    if (ramp) { config.deadzone = 0; config.exponent = 1; }
+    UkCameraState state = {0}; UkCameraOutput output;
+    axes[NK_HOST_AXIS_RIGHTX] = 32767;
+    const double jitter[] = {.007,.011,.019,.033,.009};
+    double time = 0, total = 0; int step = 0;
+    while (time < 5) {
+        double dt = schedule ? 1.0/schedule : jitter[step++ % 5];
+        if (dt > 5-time) dt = 5-time;
+        if (ramp) axes[NK_HOST_AXIS_RIGHTX] = (int16_t)lround(32767*time/5);
+        uk_camera_route(&config, &state, &input, dt, &output);
+        total += output.camera_seconds_x; time += dt;
+    }
+    return total;
+}
+
+static int camera_cadence(void) {
+    UkCameraConfig config; uk_camera_defaults(&config);
+    const double tau = config.smoothing_seconds;
+    const double expected = 5 - tau*(1-exp(-5/tau));
+    const int schedules[] = {30,60,120,0};
+    const double ramp_reference = camera_integral(2000, true);
+    for (unsigned i = 0; i < sizeof(schedules)/sizeof(schedules[0]); i++) {
+        const double constant = camera_integral(schedules[i], false);
+        const double ramp = camera_integral(schedules[i], true);
+        const double relative_error = fabs(ramp-ramp_reference) / ramp_reference;
+        printf("METRIC schedule=%d constant=%.12f ramp=%.12f ramp_relative_error=%.12g\n",
+               schedules[i], constant, ramp, relative_error);
+        CHECK(fabs(constant-expected) < 1e-10);
+        CHECK(relative_error < .01);
+    }
+    puts("PASS camera-cadence: analytic constant and1%-bounded ramp at30/60/120 and jittered schedules");
+    return 0;
+}
+
+static int camera_config(void) {
+    UkCameraConfig config; uk_camera_defaults(&config);
+    CHECK(uk_camera_validate(&config) && !config.enabled);
+    config.deadzone = NAN; config.exponent = INFINITY;
+    config.camera_sensitivity = -1; config.aim_sensitivity = 0;
+    config.smoothing_seconds = 100; config.x.min_val = config.x.rest;
+    CHECK(!uk_camera_validate(&config) && uk_camera_validate(&config));
+    NkInputProfile profile; int16_t axes[NK_HOST_AXIS_COUNT] = {0};
+    UkCameraInput input = camera_input(&profile, axes);
+    UkCameraState state = {0}; UkCameraOutput output;
+    config.enabled = true; config.x.rest = 1000;
+    config.x.min_val = -20000; config.x.max_val = 20000;
+    axes[NK_HOST_AXIS_RIGHTX] = 1000;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(!output.camera_dpad && output.camera_x == 0);
+    config.x.inverted = true; axes[NK_HOST_AXIS_RIGHTX] = 20000;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(output.camera_x < 0 && output.camera_dpad == NK_PSP_BTN_LEFT_BIT);
+    puts("PASS camera-config: defaults, finite bounds, calibrated neutral and inversion");
+    return 0;
+}
+
+static int camera_remap(void) {
+    NkInputProfile profile; int16_t axes[NK_HOST_AXIS_COUNT] = {0};
+    UkCameraInput input = camera_input(&profile, axes);
+    UkCameraConfig config; uk_camera_defaults(&config); config.enabled = true;
+    UkCameraState state = {0}; UkCameraOutput output;
+    bool host[NK_HOST_BUTTON_COUNT] = {false};
+    profile.psp_buttons[NK_PSP_BTN_LTRIGGER].primary.index = NK_HOST_BUTTON_EAST;
+    profile.psp_buttons[NK_PSP_BTN_LTRIGGER].secondary.type = NK_BINDING_NONE;
+    host[NK_HOST_BUTTON_EAST] = true;
+    input.buttons = nk_input_profile_eval_buttons(&profile, host, axes);
+    input.zombie_aim = true; axes[NK_HOST_AXIS_RIGHTX] = 32767;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(output.right_owns_analog && output.lx == 255);
+    profile.axes[NK_PSP_AXIS_ANALOG_X].host_axis = NK_HOST_AXIS_RIGHTX;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(!output.right_owns_analog && output.lx == input.lx && !output.camera_dpad);
+    puts("PASS camera-remap: logical mapped L works; original analog remap cannot be double-owned");
+    return 0;
+}
+
+static int camera_gate(void) {
+    NkInputProfile profile; int16_t axes[NK_HOST_AXIS_COUNT] = {0};
+    UkCameraInput input = camera_input(&profile, axes);
+    UkCameraConfig config; uk_camera_defaults(&config); config.enabled = true;
+    UkCameraState state = {0}; UkCameraOutput output;
+    NkInputGate gate; nk_input_gate_init(&gate); nk_input_gate_claim(&gate);
+    input.buttons = NK_PSP_BTN_LTRIGGER_BIT; input.zombie_aim = true;
+    input.interface_claimed = true; axes[NK_HOST_AXIS_RIGHTX] = 32767;
+    uint32_t pulse = 0;
+    nk_input_gate_apply(&gate, &input.buttons, &pulse, &input.lx, &input.ly);
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(!output.buttons && !output.right_owns_analog);
+    nk_input_gate_release(&gate, NK_PSP_BTN_LTRIGGER_BIT, 128, 128);
+    input.interface_claimed = false;
+    input.buttons = NK_PSP_BTN_LTRIGGER_BIT; input.lx = input.ly = 128;
+    nk_input_gate_apply(&gate, &input.buttons, &pulse, &input.lx, &input.ly);
+    axes[NK_HOST_AXIS_RIGHTX] = 0;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(!output.buttons && !output.right_owns_analog && !state.wait_for_neutral);
+    axes[NK_HOST_AXIS_RIGHTX] = 32767;
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(!output.right_owns_analog && !output.camera_dpad); /* Still-hidden held L. */
+    input.buttons = 0;
+    nk_input_gate_apply(&gate, &input.buttons, &pulse, &input.lx, &input.ly);
+    input.buttons = pulse = NK_PSP_BTN_LTRIGGER_BIT;
+    nk_input_gate_apply(&gate, &input.buttons, &pulse, &input.lx, &input.ly);
+    uk_camera_route(&config, &state, &input, 1.0/60, &output);
+    CHECK(output.right_owns_analog && output.buttons == NK_PSP_BTN_LTRIGGER_BIT);
+    puts("PASS camera-gate: original post-ESC L suppression remains authoritative");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     if (!strcmp(argv[1], "analog")) return analog();
@@ -152,5 +386,12 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "dpad")) return dpad();
     if (!strcmp(argv[1], "arbitration")) return arbitration();
     if (!strcmp(argv[1], "interface-gate")) return interface_gate();
+    if (!strcmp(argv[1], "camera-response")) return camera_response();
+    if (!strcmp(argv[1], "aim-routing")) return aim_routing();
+    if (!strcmp(argv[1], "camera-transitions")) return camera_transitions();
+    if (!strcmp(argv[1], "camera-cadence")) return camera_cadence();
+    if (!strcmp(argv[1], "camera-config")) return camera_config();
+    if (!strcmp(argv[1], "camera-remap")) return camera_remap();
+    if (!strcmp(argv[1], "camera-gate")) return camera_gate();
     return 2;
 }
